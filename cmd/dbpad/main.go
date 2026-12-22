@@ -109,9 +109,11 @@ func run() error {
 	dialogs := &nativeDialogs{}
 	jobRegistry := jobs.NewRegistry()
 	var mainWindow *application.WebviewWindow
+	var viewThemeMenu *themeMenu
 	appHandler := server.New(server.Config{
-		SetWindowTheme: func(theme server.WindowTheme) {
+		SetWindowTheme: func(theme server.WindowTheme, mode server.ThemeMode) {
 			if mainWindow != nil {
+				viewThemeMenu.setMode(mode)
 				mainWindow.SetBackgroundColour(titleBarColour(theme))
 			}
 		},
@@ -155,6 +157,13 @@ func run() error {
 		},
 	})
 	dialogs.app = app
+	var menuBar *application.Menu
+	menuBar, viewThemeMenu = newApplicationMenu(func(mode server.ThemeMode) {
+		if mainWindow != nil {
+			mainWindow.ExecJS(chooseThemeScript(mode))
+		}
+	})
+	app.Menu.Set(menuBar)
 	mainWindow = app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:     "dbpad",
 		Width:     1440,

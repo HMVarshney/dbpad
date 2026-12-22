@@ -75,8 +75,8 @@ type Config struct {
 	Settings SettingsStore
 	// Dialogs are the native open/save dialogs (main.go passes the Wails ones).
 	Dialogs FileDialogs
-	// SetWindowTheme colours the native title bar; nil = nothing to colour (tests).
-	SetWindowTheme func(theme WindowTheme)
+	// SetWindowTheme colours the native title bar and checks the mode in View > Theme; nil = no window (tests).
+	SetWindowTheme func(theme WindowTheme, mode ThemeMode)
 	// Jobs runs restore/export/result-export in the background; New creates
 	// one when nil. main.go passes its own to cancel jobs on quit.
 	Jobs *jobs.Registry

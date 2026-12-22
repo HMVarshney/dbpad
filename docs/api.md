@@ -394,7 +394,7 @@ folder does not exist).
 
 ### `PUT /api/window/theme`
 
-Body `{"theme": "light"}` or `"dark"`: colours the native title bar to match the page. `204`; any other value is `400`.
+Body `{"theme": "light"|"dark", "mode": "system"|"light"|"dark"}`: colours the native title bar to match the page and checks the chosen mode in View > Theme. `204`; any other value is `400`.
 
 ### `POST /api/dialog/open`, `POST /api/dialog/save`
 

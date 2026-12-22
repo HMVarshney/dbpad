@@ -23,6 +23,19 @@ export function setThemeMode(newMode: ThemeMode): void {
   try { localStorage.setItem(STORAGE_KEY, newMode); } catch { /* not remembered */ }
 }
 
+interface NativeWindow {
+  /** Called by the native View > Theme menu (cmd/dbpad/menu.go). */
+  dbpadSetThemeMode?: (requestedMode: string) => void;
+  webkit?: { messageHandlers?: { external?: { postMessage: (message: string) => void } } };
+}
+
+function connectNativeMenu(): void {
+  const nativeWindow = window as unknown as NativeWindow;
+  nativeWindow.dbpadSetThemeMode = (requestedMode) => setThemeMode(parseThemeMode(requestedMode));
+  // Wails holds back every script it is asked to run until the page says this (its own runtime script would; dbpad does not load it)
+  nativeWindow.webkit?.messageHandlers?.external?.postMessage("wails:runtime:ready");
+}
+
 /** Call once, before the first render. */
 export function installTheme(): void {
   try { themeMode.value = parseThemeMode(localStorage.getItem(STORAGE_KEY)); } catch { /* keep "system" */ }
@@ -33,6 +46,7 @@ export function installTheme(): void {
     const theme = resolveTheme(themeMode.value, systemIsLight.value);
     document.documentElement.dataset.theme = theme;
     // the native title bar is painted by the window, not by the page
-    void setWindowTheme(theme).catch(() => { /* only the title bar keeps its colour */ });
+    void setWindowTheme(theme, themeMode.value).catch(() => { /* only the title bar keeps its colour */ });
   });
+  connectNativeMenu();
 }

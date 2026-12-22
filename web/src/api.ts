@@ -71,9 +71,9 @@ export function fetchStatements(
   return requestJson("POST", "api/statements", { sql, kind, offset });
 }
 
-/** Colours the native title bar to match the page. */
-export function setWindowTheme(theme: "light" | "dark"): Promise<void> {
-  return requestJson("PUT", "api/window/theme", { theme });
+/** Colours the native title bar to match the page, and checks the chosen mode in the native View > Theme menu. */
+export function setWindowTheme(theme: "light" | "dark", mode: "system" | "light" | "dark"): Promise<void> {
+  return requestJson("PUT", "api/window/theme", { theme, mode });
 }
 
 export function cancelQuery(queryId: string): Promise<void> {
