@@ -1,0 +1,5 @@
+ALTER
+TABLE
+events
+DELETE
+WHERE ts < '2020-01-01';

@@ -1,0 +1,1 @@
+select u.id, u.first_name || ' ' || u.last_name as full_name, u.email, coalesce(u.phone, 'n/a') as phone, u.created_at::date as created_day, count(*) over () as total from users u where u.deleted_at is null and u.created_at > now() - interval '7 days' order by u.created_at desc limit 50;

@@ -1,0 +1,1 @@
+with recent as (select id, user_id from orders where created_at > now() - interval '1 day'), big as (select user_id, sum(total) as s from orders group by user_id having sum(total) > 1000) select r.id, b.s from recent r join big b on b.user_id = r.user_id;

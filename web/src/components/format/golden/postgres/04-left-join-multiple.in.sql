@@ -1,0 +1,1 @@
+select o.id, c.name, p.title, s.name as shipper from orders o left join customers c on c.id = o.customer_id left join order_items oi on oi.order_id = o.id and oi.deleted = false join products p on p.id = oi.product_id left outer join shippers s on s.id = o.shipper_id where o.status = 'open';

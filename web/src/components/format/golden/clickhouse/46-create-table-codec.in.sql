@@ -1,0 +1,1 @@
+create table t (id UInt64 codec(Delta, ZSTD), name String, ts DateTime64(3, 'UTC') default now64(), amount Decimal(18, 2), flag UInt8 materialized 1, index idx_name name type bloom_filter granularity 4) engine = MergeTree order by id;

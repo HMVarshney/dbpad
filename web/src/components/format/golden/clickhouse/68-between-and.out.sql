@@ -1,0 +1,4 @@
+SELECT *
+FROM t
+WHERE a BETWEEN 1 AND 5
+  AND b = 2;

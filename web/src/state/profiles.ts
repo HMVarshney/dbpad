@@ -1,0 +1,94 @@
+import { signal } from "@preact/signals";
+import {
+  closeSession, createProfile, deleteProfile, fetchProfiles, testProfile, updateProfile,
+} from "../api";
+import type { ConnectionTestResult, Profile, ProfileSubmission, TestSubmission } from "../types";
+import { alertDialog, confirmDialog } from "./dialogs";
+import { forgetExplorerProfile } from "./explorer";
+import { startNewConsole } from "./consoles";
+import { closeTabsForProfile } from "./tabActions";
+import {
+  editorTabs, finishColumnFilterMigration, profiles, profilesLoaded, removeTab, runtimeFor,
+} from "./store";
+import { cancelBatchesForProfile } from "./batchRunner";
+
+/** The connection form: `null` = closed, `{ profile: undefined }` = new connection. */
+export interface ConnectionFormRequest {
+  profile?: Profile;
+  /** Pre-fill from this profile but create a new one (Duplicate). */
+  duplicateOf?: Profile;
+}
+export const connectionForm = signal<ConnectionFormRequest | null>(null);
+
+export function openNewConnectionForm(): void {
+  connectionForm.value = {};
+}
+
+/** Drops persisted editor tabs whose profile no longer exists (and their saved SQL). */
+export function dropStaleTabs(): void {
+  const knownProfileIds = new Set(profiles.value.map((profile) => profile.id));
+  for (const editorTab of editorTabs.value) {
+    if (knownProfileIds.has(editorTab.profileId)) continue;
+    removeTab(editorTab.id);
+    void closeSession(editorTab.id).catch(() => undefined);
+  }
+}
+
+/** Loads profiles from the server, then prunes tabs of profiles that are gone. */
+export async function reloadProfiles(): Promise<Profile[]> {
+  const fetchedProfiles = await fetchProfiles();
+  profiles.value = fetchedProfiles;
+  profilesLoaded.value = true;
+  dropStaleTabs();
+  finishColumnFilterMigration();
+  return fetchedProfiles;
+}
+
+export async function createConnection(profileSubmission: ProfileSubmission): Promise<void> {
+  const createdProfile = await createProfile(profileSubmission);
+  await reloadProfiles();
+  await startNewConsole(createdProfile);
+}
+
+export async function updateConnection(profileId: string, profileSubmission: ProfileSubmission): Promise<void> {
+  cancelBatchesForProfile(profileId);
+  await updateProfile(profileId, profileSubmission);
+  // the server may have dropped its cached listings (different server); the next expand fetches again
+  forgetExplorerProfile(profileId);
+  await reloadProfiles();
+  for (const editorTab of editorTabs.value) {
+    if (editorTab.profileId !== profileId) continue;
+    // the server restarted the session: any open transaction was rolled back
+    runtimeFor(editorTab.id).settingsChangedNotice.value = true;
+    runtimeFor(editorTab.id).inTransaction.value = false;
+  }
+}
+
+/** Asks for confirmation, deletes the profile on the server, then closes its tabs. Returns false when cancelled. */
+export async function deleteConnection(profile: Profile): Promise<boolean> {
+  const confirmed = await confirmDialog({
+    title: "Delete connection",
+    message: `Delete ${profile.name}? Open tabs on it will be closed and any open transaction rolled back. Its consoles are moved to the trash folder.`,
+    confirmLabel: "Delete",
+    destructive: true,
+  });
+  if (!confirmed) return false;
+  try {
+    cancelBatchesForProfile(profile.id);
+    await deleteProfile(profile.id);
+  } catch (requestError) {
+    await alertDialog({
+      title: "Could not delete connection",
+      message: requestError instanceof Error ? requestError.message : String(requestError),
+    });
+    return false;
+  }
+  closeTabsForProfile(profile.id);
+  forgetExplorerProfile(profile.id);
+  await reloadProfiles();
+  return true;
+}
+
+export function testConnection(testSubmission: TestSubmission): Promise<ConnectionTestResult> {
+  return testProfile(testSubmission);
+}

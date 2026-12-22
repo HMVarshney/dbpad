@@ -1,0 +1,3 @@
+SELECT a, b
+FROM t FINAL
+WHERE id = 1;

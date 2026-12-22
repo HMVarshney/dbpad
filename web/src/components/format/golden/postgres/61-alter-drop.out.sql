@@ -1,0 +1,3 @@
+ALTER TABLE t
+    DROP COLUMN a,
+    DROP COLUMN b;

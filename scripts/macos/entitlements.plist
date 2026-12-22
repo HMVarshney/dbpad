@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<!-- Hardened runtime entitlements for Developer ID signing. dbpad is not sandboxed: it reads/writes
+     ~/Library/Application Support/dbpad, the Keychain, user-chosen files and runs psql/pg_dump. -->
+<dict>
+</dict>
+</plist>

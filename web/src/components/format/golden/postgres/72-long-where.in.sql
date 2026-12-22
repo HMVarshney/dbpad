@@ -1,0 +1,1 @@
+select id from orders where status = 'open' and customer_id in (select id from customers where region = 'EU' and tier = 'gold') and created_at > now() - interval '30 days' and total > 100 order by created_at desc;

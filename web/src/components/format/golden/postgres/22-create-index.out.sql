@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS idx_users_email ON users USING btree (LOWER(email)) WHERE deleted_at IS NULL;

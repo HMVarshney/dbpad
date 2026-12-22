@@ -1,0 +1,1 @@
+select a + b * c - d / 2 as r, (a + b) * (c - d) as q, a || b as ab from t where (a > 1 or b < 2) and c is not null;

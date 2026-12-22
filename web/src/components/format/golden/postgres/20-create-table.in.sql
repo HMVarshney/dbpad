@@ -1,0 +1,1 @@
+create table users (id bigserial primary key, name text not null, email varchar(255) unique not null, age int default 0, created_at timestamptz not null default now(), constraint age_check check (age >= 0));

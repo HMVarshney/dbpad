@@ -1,0 +1,11 @@
+{
+  "columns": ["id", "name", "note", "big", "price", "flag", "data"],
+  "rows": [
+    [1, "plain", "simple", "9007199254740993", 1.5, true, {"k": [1, 2]}],
+    [2, "quo\"te", "has,comma", null, 2, false, null],
+    [3, "new\nline", "tab\there", "-9223372036854775808", null, true, [1, "a"]],
+    [4, "unicodé ✓ 日本", "it's", "0", 0.25, false, {"a": "b|c"}],
+    [5, "back\\slash", "", "340282366920938463463374607431768211455", 100, true, "\\xdeadbeef"],
+    [6, "crlf\r\nline", "<tag> & \"q\"", "1", -3, false, null]
+  ]
+}

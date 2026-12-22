@@ -1,0 +1,18 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html, body, #app { height: 100%; margin: 0; }
+body { background: #16171a; color: #d4d7dc; font: 13px/1.45 "Inter Variable", -apple-system, BlinkMacSystemFont, system-ui, sans-serif; font-feature-settings: "cv11", "ss01"; -webkit-font-smoothing: antialiased; overflow: hidden; }
+* { scrollbar-width: thin; scrollbar-color: #444a52 transparent; }
+button { font: inherit; }
+/* the tab strip is only 32px tall: a scrollbar would cover the titles, so it scrolls by wheel/trackpad instead */
+.tab-strip { scrollbar-width: none; }
+.tab-strip::-webkit-scrollbar { display: none; }
+.cm-editor { height: 100%; background: #1c1e22; }
+.cm-editor.cm-focused { outline: none; }
+.cm-scroller { font-family: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; line-height: 1.6; font-variant-ligatures: none; }
+.font-mono { font-variant-ligatures: none; }
+.cm-running-statement { background: rgba(76, 141, 255, 0.28); transition: background 0.6s; }
+.grid-tool { @apply inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-muted hover:bg-bg-3 hover:text-fg disabled:opacity-35 disabled:hover:bg-transparent; }
+.btn { @apply inline-flex items-center gap-1 rounded px-2 py-1 text-fg hover:bg-bg-3 disabled:opacity-40 disabled:hover:bg-transparent; }

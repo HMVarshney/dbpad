@@ -1,0 +1,5 @@
+SELECT a, COUNT(*)
+FROM t
+GROUP BY a
+HAVING COUNT(*) > 1
+   AND SUM(b) < 10;

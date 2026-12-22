@@ -1,0 +1,1 @@
+create table if not exists db.events (id UInt64, ver UInt32, name String, ts DateTime default now(), tags Array(String)) engine = ReplacingMergeTree(ver) partition by toYYYYMM(ts) order by (id, ts) ttl ts + interval 90 day settings index_granularity = 8192;

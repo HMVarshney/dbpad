@@ -1,0 +1,1 @@
+DROP TABLE IF EXISTS tmp_a, tmp_b CASCADE;

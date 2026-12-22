@@ -1,0 +1,2 @@
+ALTER TABLE t
+    ADD INDEX idx a TYPE minmax GRANULARITY 1;

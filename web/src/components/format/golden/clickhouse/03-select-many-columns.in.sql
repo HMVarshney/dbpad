@@ -1,0 +1,1 @@
+select toDate(ts) as day, count() as cnt, uniqExact(user_id) as users, sumIf(amount, status = 'ok') as ok_amount, avg(duration) as avg_dur, quantile(0.95)(duration) as p95, any(country) as country from events where ts >= now() - interval 7 day group by day order by day desc limit 100;

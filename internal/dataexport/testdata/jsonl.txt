@@ -1,0 +1,6 @@
+{"id":1,"name":"plain","note":"simple","big":"9007199254740993","price":1.5,"flag":true,"data":{"k":[1,2]}}
+{"id":2,"name":"quo\"te","note":"has,comma","big":null,"price":2,"flag":false,"data":null}
+{"id":3,"name":"new\nline","note":"tab\there","big":"-9223372036854775808","price":null,"flag":true,"data":[1,"a"]}
+{"id":4,"name":"unicodé ✓ 日本","note":"it's","big":"0","price":0.25,"flag":false,"data":{"a":"b|c"}}
+{"id":5,"name":"back\\slash","note":"","big":"340282366920938463463374607431768211455","price":100,"flag":true,"data":"\\xdeadbeef"}
+{"id":6,"name":"crlf\r\nline","note":"<tag> & \"q\"","big":"1","price":-3,"flag":false,"data":null}

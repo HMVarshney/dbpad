@@ -1,0 +1,408 @@
+import type {
+  ActivityEntry, ConnectionTestResult, ConsoleConflict, ConsoleDocument, ConsoleInfo, DatabasesResult, EditRequest, ForeignKeys, EditResult, EditTarget, HistoryEntry, Kind, ObjectDefinition,
+  ObjectDescription, ObjectRef, ObjectsResult, Profile, ProfileSubmission, RunRequest, SchemasResult, SearchResult,
+  Statement, StreamEvent, TestSubmission, DialogFilter, DumpInspection, ExportDataRequest, ExportDumpRequest, JobEvent, JobStartResult,
+  RestoreRequest, ToolsResult, RedisCommandResult, RedisDatabasesResult, RedisEditRequest, RedisKeyDetail, RedisKeyPage,
+  RedisValuePage,
+} from "./types";
+import { indexScopeParams, type IndexScope } from "./components/explorer/databaseSelection";
+
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number, readonly body?: unknown) {
+    super(message);
+  }
+}
+
+const JSON_HEADERS = { "Content-Type": "application/json" };
+
+async function errorFromResponse(httpResponse: Response): Promise<ApiError> {
+  let message = `HTTP ${httpResponse.status}`;
+  let errorBody: unknown;
+  try {
+    errorBody = await httpResponse.json();
+    if (errorBody && typeof errorBody === "object" && "message" in errorBody) {
+      message = String((errorBody as { message: unknown }).message);
+    }
+  } catch {
+    /* body was not JSON */
+  }
+  return new ApiError(message, httpResponse.status, errorBody);
+}
+
+async function requestJson<ResponseBody>(method: string, path: string, body?: unknown): Promise<ResponseBody> {
+  const httpResponse = await fetch(path, {
+    method,
+    headers: JSON_HEADERS,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!httpResponse.ok) throw await errorFromResponse(httpResponse);
+  if (httpResponse.status === 204) return undefined as ResponseBody;
+  return (await httpResponse.json()) as ResponseBody;
+}
+
+export async function fetchProfiles(): Promise<Profile[]> {
+  const profilesResponse = await requestJson<{ profiles: Profile[] }>("GET", "api/profiles");
+  return profilesResponse.profiles;
+}
+
+export function setProfilePassword(profileId: string, password: string): Promise<void> {
+  return requestJson("PUT", `api/profiles/${encodeURIComponent(profileId)}/password`, { password });
+}
+
+export function createProfile(profileSubmission: ProfileSubmission): Promise<Profile> {
+  return requestJson("POST", "api/profiles", profileSubmission);
+}
+
+export function updateProfile(profileId: string, profileSubmission: ProfileSubmission): Promise<Profile> {
+  return requestJson("PUT", `api/profiles/${encodeURIComponent(profileId)}`, profileSubmission);
+}
+
+export function deleteProfile(profileId: string): Promise<void> {
+  return requestJson("DELETE", `api/profiles/${encodeURIComponent(profileId)}`);
+}
+
+export function testProfile(testSubmission: TestSubmission): Promise<ConnectionTestResult> {
+  return requestJson("POST", "api/profiles/test", testSubmission);
+}
+
+export function fetchStatements(
+  sql: string, kind: Kind, offset?: number,
+): Promise<{ statements: Statement[]; current?: Statement }> {
+  return requestJson("POST", "api/statements", { sql, kind, offset });
+}
+
+export function cancelQuery(queryId: string): Promise<void> {
+  return requestJson("POST", "api/query/cancel", { queryId });
+}
+
+export function closeSession(sessionId: string): Promise<void> {
+  return requestJson("POST", "api/session/close", { sessionId });
+}
+
+export function describeEditTarget(editRequest: EditRequest): Promise<EditTarget> {
+  return requestJson("POST", "api/edit/describe", editRequest);
+}
+
+export async function previewEdit(editRequest: EditRequest): Promise<string[]> {
+  const previewResponse = await requestJson<{ statements: string[] }>("POST", "api/edit/preview", editRequest);
+  return previewResponse.statements;
+}
+
+export function applyEdit(editRequest: EditRequest): Promise<EditResult> {
+  return requestJson("POST", "api/edit/apply", editRequest);
+}
+
+export async function fetchHistory(profileId: string, searchText: string, limit = 200): Promise<HistoryEntry[]> {
+  const queryParams = new URLSearchParams({ profileId, q: searchText, limit: String(limit) });
+  const historyResponse = await requestJson<{ entries: HistoryEntry[] }>("GET", `api/history?${queryParams}`);
+  return historyResponse.entries;
+}
+
+function parseStreamEvent(line: string): StreamEvent | null {
+  const parsedLine: unknown = JSON.parse(line);
+  if (!parsedLine || typeof parsedLine !== "object" || !("type" in parsedLine)) return null;
+  const eventType = (parsedLine as { type: unknown }).type;
+  if (eventType === "columns" || eventType === "rows" || eventType === "done" || eventType === "error") {
+    return parsedLine as StreamEvent;
+  }
+  return null;
+}
+
+/**
+ * POSTs a run request and invokes `onEvent` for each NDJSON line as it arrives.
+ * Throws ApiError for non-2xx responses (e.g. 409 when the tab already has a running statement).
+ */
+export async function streamQuery(runRequest: RunRequest, onEvent: (streamEvent: StreamEvent) => void): Promise<void> {
+  const httpResponse = await fetch("api/query", {
+    method: "POST",
+    headers: JSON_HEADERS,
+    body: JSON.stringify(runRequest),
+  });
+  if (!httpResponse.ok) throw await errorFromResponse(httpResponse);
+  if (!httpResponse.body) throw new ApiError("Response has no body", httpResponse.status);
+
+  const streamReader = httpResponse.body.getReader();
+  const textDecoder = new TextDecoder();
+  let pendingText = "";
+  const flushLine = (line: string) => {
+    if (!line.trim()) return;
+    const streamEvent = parseStreamEvent(line);
+    if (streamEvent) onEvent(streamEvent);
+  };
+  for (;;) {
+    const { done, value } = await streamReader.read();
+    if (done) break;
+    pendingText += textDecoder.decode(value, { stream: true });
+    let newlineIndex = pendingText.indexOf("\n");
+    while (newlineIndex >= 0) {
+      flushLine(pendingText.slice(0, newlineIndex));
+      pendingText = pendingText.slice(newlineIndex + 1);
+      newlineIndex = pendingText.indexOf("\n");
+    }
+  }
+  flushLine(pendingText + textDecoder.decode());
+}
+
+// ---------- object explorer ----------
+
+function explorerPath(profileId: string, endpoint: string, queryParams?: Record<string, string | undefined>): string {
+  const searchParams = new URLSearchParams();
+  for (const [parameterName, parameterValue] of Object.entries(queryParams ?? {})) {
+    if (parameterValue !== undefined) searchParams.set(parameterName, parameterValue);
+  }
+  const queryText = searchParams.toString();
+  return `api/profiles/${encodeURIComponent(profileId)}/${endpoint}${queryText ? `?${queryText}` : ""}`;
+}
+
+async function getJson<ResponseBody>(path: string, abortSignal?: AbortSignal): Promise<ResponseBody> {
+  const httpResponse = await fetch(path, { signal: abortSignal });
+  if (!httpResponse.ok) throw await errorFromResponse(httpResponse);
+  return (await httpResponse.json()) as ResponseBody;
+}
+
+/** Largest listing the server returns (docs/api.md); the explorer virtualizes it. */
+export const OBJECTS_LIMIT = 20000;
+
+export function fetchDatabases(profileId: string): Promise<DatabasesResult> {
+  return getJson(explorerPath(profileId, "databases"));
+}
+
+export function fetchSchemas(profileId: string, database: string): Promise<SchemasResult> {
+  return getJson(explorerPath(profileId, "schemas", { database: database || undefined }));
+}
+
+export function fetchObjects(profileId: string, database: string, schema: string): Promise<ObjectsResult> {
+  return getJson(explorerPath(profileId, "objects", {
+    database: database || undefined, schema: schema || undefined, limit: String(OBJECTS_LIMIT),
+  }));
+}
+
+/**
+ * `GET search`. `database` is the Postgres database; `scope` (ClickHouse) names the databases the server may index
+ * and search: the selected ones only.
+ */
+export function searchPath(
+  profileId: string, query: string, database: string | undefined, scope: IndexScope | undefined,
+): string {
+  return explorerPath(profileId, "search", {
+    q: query, database: database || undefined, limit: "200", ...(scope ? indexScopeParams(scope) : {}),
+  });
+}
+
+export function searchObjects(
+  profileId: string, query: string, database: string | undefined, scope: IndexScope | undefined, abortSignal: AbortSignal,
+): Promise<SearchResult> {
+  return getJson(searchPath(profileId, query, database, scope), abortSignal);
+}
+
+function objectRefParams(objectRef: ObjectRef): Record<string, string | undefined> {
+  return {
+    database: objectRef.database || undefined,
+    schema: objectRef.schema || undefined,
+    name: objectRef.name,
+    kind: objectRef.kind,
+    arguments: objectRef.arguments,
+  };
+}
+
+export function describeObject(profileId: string, objectRef: ObjectRef): Promise<ObjectDescription> {
+  return getJson(explorerPath(profileId, "object", objectRefParams(objectRef)));
+}
+
+export function fetchDefinition(profileId: string, objectRef: ObjectRef): Promise<ObjectDefinition> {
+  return getJson(explorerPath(profileId, "definition", objectRefParams(objectRef)));
+}
+
+/** Explicit user action only: re-reads one database's (or schema's) listing from the server. */
+export function refreshListing(profileId: string, database: string, schema?: string): Promise<{ cachedAt: string }> {
+  return requestJson("POST", explorerPath(profileId, "refresh", {
+    database: database || undefined, schema: schema || undefined,
+  }));
+}
+
+/** Explicit user action only: rebuilds the connection's name index and discards its cached listings. */
+export function refreshIndex(profileId: string, scope: IndexScope | undefined): Promise<{ started: boolean }> {
+  return requestJson("POST", indexRefreshPath(profileId, scope));
+}
+
+/** `POST index/refresh`: only the selected databases are rebuilt (ClickHouse; Postgres ignores the scope). */
+export function indexRefreshPath(profileId: string, scope: IndexScope | undefined): string {
+  return explorerPath(profileId, "index/refresh", scope ? indexScopeParams(scope) : undefined);
+}
+
+/** Postgres only: both directions of a table's foreign keys (server-cached until the explorer refreshes). */
+export function fetchForeignKeys(profileId: string, database: string, tableOid: number): Promise<ForeignKeys> {
+  return getJson(explorerPath(profileId, "foreign-keys", { database: database || undefined, tableOid: String(tableOid) }));
+}
+
+/** The other sessions' running statements on the server, longest first (always live). */
+export async function fetchActivity(profileId: string): Promise<ActivityEntry[]> {
+  const activityResponse = await getJson<{ entries: ActivityEntry[] }>(explorerPath(profileId, "activity"));
+  return activityResponse.entries;
+}
+
+/** Stops one statement (pg_cancel_backend / KILL QUERY); the session itself stays open. */
+export function cancelActivity(profileId: string, entryId: string): Promise<void> {
+  return requestJson("POST", explorerPath(profileId, "activity/cancel"), { id: entryId });
+}
+
+// ---------- tools, dialogs, dump jobs ----------
+
+export function fetchTools(): Promise<ToolsResult> {
+  return getJson("api/tools");
+}
+
+export function fetchSettings(): Promise<{ postgresBinDir: string }> {
+  return getJson("api/settings");
+}
+
+export function saveSettings(postgresBinDir: string): Promise<{ postgresBinDir: string }> {
+  return requestJson("PUT", "api/settings", { postgresBinDir });
+}
+
+/** Native open dialog; null when the user cancelled. */
+export async function openFileDialog(options: { title: string; filters?: DialogFilter[]; directory?: boolean }): Promise<string | null> {
+  const answer = await requestJson<{ path: string | null }>("POST", "api/dialog/open", options);
+  return answer.path;
+}
+
+/** Native save dialog; null when the user cancelled. */
+export async function saveFileDialog(options: { title: string; defaultName: string; filters?: DialogFilter[] }): Promise<string | null> {
+  const answer = await requestJson<{ path: string | null }>("POST", "api/dialog/save", options);
+  return answer.path;
+}
+
+export function inspectDump(path: string): Promise<DumpInspection> {
+  return requestJson("POST", "api/dump/inspect", { path });
+}
+
+export function startRestore(restoreRequest: RestoreRequest): Promise<JobStartResult> {
+  return requestJson("POST", "api/jobs/restore", restoreRequest);
+}
+
+export function startDumpExport(exportRequest: ExportDumpRequest): Promise<JobStartResult> {
+  return requestJson("POST", "api/jobs/export", exportRequest);
+}
+
+export function startDataExport(exportRequest: ExportDataRequest): Promise<JobStartResult> {
+  return requestJson("POST", "api/jobs/export-data", exportRequest);
+}
+
+export function cancelJob(jobId: string): Promise<void> {
+  return requestJson("POST", `api/jobs/${encodeURIComponent(jobId)}/cancel`);
+}
+
+/** Writes already serialized text (the grid's loaded rows) to a path chosen in the save dialog; the Go side streams it to disk. */
+export function writeFile(path: string, chunks: readonly string[]): Promise<{ path: string; bytes: number }> {
+  return fetch(`api/files/write?path=${encodeURIComponent(path)}`, { method: "POST", body: new Blob([...chunks]) })
+    .then(async (httpResponse) => {
+      if (!httpResponse.ok) throw await errorFromResponse(httpResponse);
+      return (await httpResponse.json()) as { path: string; bytes: number };
+    });
+}
+
+/** Streams a job's NDJSON events (a snapshot first, then updates) until the job is done or the signal aborts. */
+export async function streamJobEvents(jobId: string, onEvent: (jobEvent: JobEvent) => void, abortSignal?: AbortSignal): Promise<void> {
+  const httpResponse = await fetch(`api/jobs/${encodeURIComponent(jobId)}/events`, { signal: abortSignal });
+  if (!httpResponse.ok) throw await errorFromResponse(httpResponse);
+  if (!httpResponse.body) throw new ApiError("Response has no body", httpResponse.status);
+  const streamReader = httpResponse.body.getReader();
+  const textDecoder = new TextDecoder();
+  let pendingText = "";
+  const flushLine = (line: string) => {
+    if (!line.trim()) return;
+    const parsedLine = JSON.parse(line) as JobEvent;
+    if (parsedLine.type === "progress" || parsedLine.type === "log" || parsedLine.type === "done") onEvent(parsedLine);
+  };
+  for (;;) {
+    const { done, value } = await streamReader.read();
+    if (done) break;
+    pendingText += textDecoder.decode(value, { stream: true });
+    let newlineIndex = pendingText.indexOf("\n");
+    while (newlineIndex >= 0) {
+      flushLine(pendingText.slice(0, newlineIndex));
+      pendingText = pendingText.slice(newlineIndex + 1);
+      newlineIndex = pendingText.indexOf("\n");
+    }
+  }
+  flushLine(pendingText + textDecoder.decode());
+}
+
+// ---------- saved consoles ----------
+
+export function listConsoles(profileId: string): Promise<ConsoleInfo[]> {
+  return requestJson("GET", `api/profiles/${encodeURIComponent(profileId)}/consoles`);
+}
+
+export function createConsole(profileId: string, database: string): Promise<ConsoleDocument> {
+  return requestJson("POST", `api/profiles/${encodeURIComponent(profileId)}/consoles`, { database });
+}
+
+export function fetchConsole(consoleId: string): Promise<ConsoleDocument> {
+  return requestJson("GET", `api/consoles/${encodeURIComponent(consoleId)}`);
+}
+
+/** Saves the text; `baseModifiedAt` makes the server refuse (ApiError 409, `conflictOf`) when the file changed on disk. */
+export function saveConsoleText(consoleId: string, text: string, baseModifiedAt?: string): Promise<ConsoleInfo> {
+  return requestJson("PUT", `api/consoles/${encodeURIComponent(consoleId)}`, { text, baseModifiedAt });
+}
+
+export function updateConsole(consoleId: string, changes: { name?: string; database?: string }): Promise<ConsoleInfo> {
+  return requestJson("PATCH", `api/consoles/${encodeURIComponent(consoleId)}`, changes);
+}
+
+export function deleteConsole(consoleId: string): Promise<void> {
+  return requestJson("DELETE", `api/consoles/${encodeURIComponent(consoleId)}`);
+}
+
+/** The disk text of a 409 from `saveConsoleText`, or undefined for any other error. */
+export function conflictOf(requestError: unknown): ConsoleConflict | undefined {
+  if (!(requestError instanceof ApiError) || requestError.status !== 409) return undefined;
+  const body = requestError.body as { code?: unknown; text?: unknown; modifiedAt?: unknown } | undefined;
+  if (body?.code !== "modified_on_disk" || typeof body.text !== "string" || typeof body.modifiedAt !== "string") return undefined;
+  return { text: body.text, modifiedAt: body.modifiedAt };
+}
+
+// ---------- Redis ----------
+
+/** Keys per page of the explorer tree and the search (the server scans until it has this many, at most 5,000). */
+export const REDIS_KEYS_PAGE_SIZE = 1000;
+
+export function fetchRedisDatabases(profileId: string): Promise<RedisDatabasesResult> {
+  return getJson(explorerPath(profileId, "redis/databases"));
+}
+
+export function fetchRedisKeys(
+  profileId: string, databaseIndex: string, match: string, cursor: string, abortSignal?: AbortSignal,
+): Promise<RedisKeyPage> {
+  return getJson(explorerPath(profileId, "redis/keys", {
+    db: databaseIndex, match: match === "" ? undefined : match, cursor, count: String(REDIS_KEYS_PAGE_SIZE),
+  }), abortSignal);
+}
+
+export function fetchRedisKeyDetail(profileId: string, databaseIndex: string, key: string): Promise<RedisKeyDetail> {
+  return getJson(explorerPath(profileId, "redis/key", { db: databaseIndex, key }));
+}
+
+export function fetchRedisValue(
+  profileId: string, request: { db: string; key: string; cursor?: string; count?: number; match?: string },
+): Promise<RedisValuePage> {
+  return requestJson("POST", explorerPath(profileId, "redis/value"), request);
+}
+
+/** The exact commands the edits would run (display only). */
+export async function previewRedisEdit(profileId: string, request: RedisEditRequest): Promise<string[]> {
+  const previewResponse = await requestJson<{ commands: string[] }>("POST", explorerPath(profileId, "redis/edit/preview"), request);
+  return previewResponse.commands;
+}
+
+/** Runs the edits in one MULTI/EXEC. ApiError 403 = read-only, 409 = the key changed type, 428 = prod: resend with `confirmKey`. */
+export async function applyRedisEdit(profileId: string, request: RedisEditRequest): Promise<string[]> {
+  const applyResponse = await requestJson<{ commands: string[] }>("POST", explorerPath(profileId, "redis/edit/apply"), request);
+  return applyResponse.commands;
+}
+
+/** One console command line. ApiError 428 = dangerous command: resend with `confirm` = the connection name. */
+export function runRedisCommand(profileId: string, databaseIndex: string, command: string, confirm?: string): Promise<RedisCommandResult> {
+  return requestJson("POST", explorerPath(profileId, "redis/command"), { db: databaseIndex, command, confirm });
+}

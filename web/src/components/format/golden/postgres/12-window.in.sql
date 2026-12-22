@@ -1,0 +1,1 @@
+select id, row_number() over (partition by user_id order by created_at desc) as rn, sum(total) over (partition by user_id) as user_total, lag(total) over w as prev_total from orders window w as (order by created_at);

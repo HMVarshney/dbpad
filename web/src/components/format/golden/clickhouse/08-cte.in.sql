@@ -1,0 +1,1 @@
+with recent as (select id, user_id from events where ts > now() - interval 1 day), big as (select user_id, sum(amount) as s from events group by user_id) select r.id, b.s from recent r join big b on b.user_id = r.user_id;

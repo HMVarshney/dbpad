@@ -1,0 +1,1 @@
+create table orders (id bigserial primary key, user_id bigint not null references users (id) on delete cascade, total numeric(10, 2) not null default 0, status text not null default 'open', primary key (id), foreign key (user_id) references users (id));
