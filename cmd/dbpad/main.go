@@ -108,7 +108,13 @@ func run() error {
 	// there is no network listener.
 	dialogs := &nativeDialogs{}
 	jobRegistry := jobs.NewRegistry()
+	var mainWindow *application.WebviewWindow
 	appHandler := server.New(server.Config{
+		SetWindowTheme: func(theme server.WindowTheme) {
+			if mainWindow != nil {
+				mainWindow.SetBackgroundColour(titleBarColour(theme))
+			}
+		},
 		Settings:     settings.NewStore(filepath.Join(*dataDirectory, "settings.yaml")),
 		Dialogs:      dialogs,
 		Jobs:         jobRegistry,
@@ -125,7 +131,6 @@ func run() error {
 		StaticFiles:  web.Dist(),
 	})
 
-	var mainWindow *application.WebviewWindow
 	app := application.New(application.Options{
 		Name:        "dbpad",
 		Description: "Postgres, ClickHouse and Redis client",
@@ -156,11 +161,10 @@ func run() error {
 		Height:    900,
 		MinWidth:  900,
 		MinHeight: 560,
-		// The title bar takes the icon's charcoal (#1a1b1e): transparent title bar over the window background,
-		// dark appearance so the title text and traffic lights match.
-		BackgroundColour: application.NewRGB(26, 27, 30),
+		// Transparent title bar over the window background, which the page sets to match its theme. The window keeps
+		// the system appearance: a forced one would also decide the page's prefers-color-scheme.
+		BackgroundColour: titleBarColour(server.WindowThemeDark),
 		Mac: application.MacWindow{
-			Appearance: application.NSAppearanceNameDarkAqua,
 			TitleBar: application.MacTitleBar{
 				AppearsTransparent: true,
 				HideTitle:          true,
@@ -169,6 +173,14 @@ func run() error {
 		URL: "/",
 	})
 	return app.Run()
+}
+
+// titleBarColour is the icon's charcoal in the dark theme and Int UI's light grey in the light one.
+func titleBarColour(theme server.WindowTheme) application.RGBA {
+	if theme == server.WindowThemeLight {
+		return application.NewRGB(235, 236, 240)
+	}
+	return application.NewRGB(26, 27, 30)
 }
 
 // singleInstanceID is unique per data directory, so a throwaway instance (-data-dir) can run next to the real one.

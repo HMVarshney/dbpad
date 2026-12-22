@@ -1,8 +1,8 @@
 import type { ComponentChildren } from "preact";
 
-export const INPUT_CLASS = "w-full rounded border border-line bg-bg-0 px-2 py-1 outline-none focus:border-accent disabled:opacity-60";
-export const PRIMARY_BUTTON_CLASS = "btn !bg-accent !px-3 !text-white";
-export const DANGER_BUTTON_CLASS = "btn !bg-red-600 !px-3 !text-white";
+export const INPUT_CLASS = "w-full rounded border border-control bg-field px-2 py-1 outline-none focus:border-accent focus:ring-1 focus:ring-accent disabled:opacity-60";
+export const PRIMARY_BUTTON_CLASS = "btn-primary";
+export const DANGER_BUTTON_CLASS = "btn-danger";
 
 export function Field({ label, children }: { label: string; children: ComponentChildren }) {
   return (
@@ -22,7 +22,7 @@ export function CheckboxRow(props: {
         type="checkbox" class="mt-0.5" data-testid={props.testId} checked={props.checked} disabled={props.disabled}
         onChange={(changeEvent) => props.onChange(changeEvent.currentTarget.checked)}
       />
-      <span class={props.destructive ? "text-red-400" : ""}>{props.label}</span>
+      <span class={props.destructive ? "text-danger" : ""}>{props.label}</span>
     </label>
   );
 }

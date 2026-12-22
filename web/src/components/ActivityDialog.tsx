@@ -109,7 +109,7 @@ export function ActivityDialog({ profileId }: { profileId: string }) {
               {!isPostgres && entries ? " · this server node only" : ""}
             </span>
           </div>
-          {errorMessage && <div class="rounded border border-red-500/60 bg-bg-1 px-2 py-1 text-red-400" role="alert">{errorMessage}</div>}
+          {errorMessage && <div class="rounded border border-danger/60 bg-bg-1 px-2 py-1 text-danger" role="alert">{errorMessage}</div>}
           <div class="max-h-[60vh] overflow-auto rounded border border-line">
             <table class="w-full border-collapse text-left text-[12px]">
               <thead class="sticky top-0 bg-bg-1 text-fg-muted">
@@ -130,10 +130,10 @@ export function ActivityDialog({ profileId }: { profileId: string }) {
                       {entry.user}{entry.database ? ` · ${entry.database}` : ""}
                     </td>
                     <td class="whitespace-nowrap px-2 py-1">
-                      <span class={entry.state.startsWith("idle in transaction") ? "text-amber-300" : ""}>{entry.state}</span>
+                      <span class={entry.state.startsWith("idle in transaction") ? "text-warning" : ""}>{entry.state}</span>
                       {entry.wait && <div class="text-fg-muted">{entry.wait}</div>}
                       {entry.blockedBy && entry.blockedBy.length > 0 && (
-                        <div class="text-red-400" title="Waiting for these backend pids">blocked by {entry.blockedBy.join(", ")}</div>
+                        <div class="text-danger" title="Waiting for these backend pids">blocked by {entry.blockedBy.join(", ")}</div>
                       )}
                     </td>
                     <td class="whitespace-nowrap px-2 py-1 text-right font-mono">
@@ -145,7 +145,7 @@ export function ActivityDialog({ profileId }: { profileId: string }) {
                     </td>
                     <td class="px-2 py-1 text-right">
                       <button
-                        class="btn !text-red-400" data-testid="activity-cancel"
+                        class="btn !text-danger" data-testid="activity-cancel"
                         disabled={cancellingId !== null || entry.state.startsWith("idle in transaction")}
                         title={entry.state.startsWith("idle in transaction")
                           ? "Nothing is running in this session, so there is nothing to cancel. Its client has to COMMIT or ROLLBACK." : undefined}

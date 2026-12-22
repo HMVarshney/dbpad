@@ -8,7 +8,7 @@ export function SaveIndicator({ editorTab }: { editorTab: EditorTab }) {
   if (status === "failed") {
     return (
       <button
-        class="ml-2 text-[11px] text-amber-300 hover:underline" data-testid="save-state" data-save-state="failed"
+        class="ml-2 text-[11px] text-warning hover:underline" data-testid="save-state" data-save-state="failed"
         title="The console could not be saved; your text is kept locally. Click to retry now."
         onClick={() => void retryConsoleSave(editorTab)}
       >not saved — retry</button>
@@ -17,13 +17,13 @@ export function SaveIndicator({ editorTab }: { editorTab: EditorTab }) {
   if (status === "conflict") {
     return (
       <button
-        class="ml-2 text-[11px] text-amber-300 hover:underline" data-testid="save-state" data-save-state="conflict"
+        class="ml-2 text-[11px] text-warning hover:underline" data-testid="save-state" data-save-state="conflict"
         title="The file changed on disk. Click to choose." onClick={() => void resolveConflict(editorTab)}
       >changed on disk — resolve</button>
     );
   }
   return (
-    <span class="ml-2 text-[11px] text-fg-muted" data-testid="save-state" data-save-state={status} title={`${editorTab.title}.sql`}>
+    <span class="toolbar-optional ml-2 text-[11px] text-fg-muted" data-testid="save-state" data-save-state={status} title={`${editorTab.title}.sql`}>
       {status === "saving" ? "saving…" : "saved"}
     </span>
   );

@@ -3,8 +3,10 @@ import "@fontsource-variable/inter";
 import "@fontsource-variable/jetbrains-mono";
 import "./index.css";
 import { App } from "./App";
+import { installTheme } from "./state/theme";
 import { installFormatShortcut } from "./components/format/formatCommand";
 
+installTheme();
 installFormatShortcut();
 // Load the bundled fonts before the first render: the grid sizes columns by
 // measuring text, which would use the fallback font if measured too early.

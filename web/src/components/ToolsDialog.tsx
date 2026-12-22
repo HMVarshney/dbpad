@@ -47,7 +47,7 @@ export function ToolsDialog() {
               <div class="flex gap-2" key={program.key} data-testid={`tool-${program.key}`}>
                 <span class="w-20 text-fg-muted">{program.label}</span>
                 {tool ? <span class="break-all">{tool.version} <span class="text-fg-muted">{tool.path}</span></span>
-                  : <span class="text-red-400">not found</span>}
+                  : <span class="text-danger">not found</span>}
               </div>
             );
           })}
@@ -60,7 +60,7 @@ export function ToolsDialog() {
               onInput={(inputEvent) => setBinDir(inputEvent.currentTarget.value)}
             />
             <button
-              class="btn !bg-bg-3" disabled={busy}
+              class="btn-secondary" disabled={busy}
               onClick={() => { void openFileDialog({ title: "Folder with psql, pg_restore and pg_dump", directory: true }).then((path) => { if (path) setBinDir(path); }); }}
             >
               Browse…
@@ -82,7 +82,7 @@ export function ToolsDialog() {
             ))}
           </div>
         )}
-        {message && <div class="text-red-400" data-testid="tools-error">{message}</div>}
+        {message && <div class="text-danger" data-testid="tools-error">{message}</div>}
       </div>
     </Modal>
   );

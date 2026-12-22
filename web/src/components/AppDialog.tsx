@@ -27,7 +27,7 @@ export function AppDialog() {
       <p class="whitespace-pre-wrap break-words text-fg">{dialogRequest.message}</p>
       {dialogRequest.sqlPreview !== undefined && (
         <pre
-          class="m-0 mt-3 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded border border-line bg-bg-0 p-2 font-mono text-[12px] text-fg"
+          class="m-0 mt-3 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded border border-control bg-field p-2 font-mono text-[12px] text-fg"
           data-testid="dialog-sql-preview"
         >
           {dialogRequest.sqlPreview}
@@ -40,7 +40,7 @@ export function AppDialog() {
             ref={(inputElement) => inputElement?.focus()}
             autoCapitalize="off" autoCorrect="off" spellcheck={false} autocomplete="off"
             data-testid="dialog-typed-input"
-            class="rounded border border-line bg-bg-0 px-2 py-1 font-mono text-fg outline-none focus:border-accent"
+            class="rounded border border-control bg-field px-2 py-1 font-mono text-fg outline-none focus:border-accent focus:ring-1 focus:ring-accent"
             value={typedValue}
             onInput={(inputEvent) => setTypedValue(inputEvent.currentTarget.value)}
             onKeyDown={(keyboardEvent) => {
@@ -51,13 +51,13 @@ export function AppDialog() {
       )}
       <div class="mt-3 flex justify-end gap-2">
         {dialogRequest.kind === "confirm" && (
-          <button class="btn" onClick={() => settleDialog(dialogRequest, false)}>{dialogRequest.cancelLabel}</button>
+          <button class="btn-secondary" onClick={() => settleDialog(dialogRequest, false)}>{dialogRequest.cancelLabel}</button>
         )}
         <button
           ref={(confirmButton) => { if (dialogRequest.typedText === undefined) confirmButton?.focus(); }}
           data-testid="dialog-confirm"
           disabled={dialogRequest.typedText !== undefined && typedValue.trim() !== dialogRequest.typedText}
-          class={`btn !px-3 ${dialogRequest.destructive ? "!bg-red-600" : "!bg-accent"} !text-white disabled:opacity-50`}
+          class={dialogRequest.destructive ? "btn-danger" : "btn-primary"}
           // a held Cmd+Enter that opened this dialog must not confirm it as well
           onKeyDown={(keyboardEvent) => { if (keyboardEvent.repeat) keyboardEvent.preventDefault(); }}
           onClick={() => settleDialog(dialogRequest, true)}

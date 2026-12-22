@@ -1,44 +1,59 @@
+/** Colours are CSS variables with a dark and a light value (src/theme.css). */
+const themed = (variableName) => `rgb(var(--${variableName}) / <alpha-value>)`;
+
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
       colors: {
-        bg: { 0: "#16171a", 1: "#1c1e22", 2: "#23262b", 3: "#2c3036" },
-        line: "#33373d",
-        fg: { DEFAULT: "#d4d7dc", muted: "#868b94" },
-        accent: "#4c8dff",
-        // Result grid, modelled on JetBrains New UI dark (DataGrip). Tune the grid's look here only.
+        // 0/1 = editor and grid surfaces, 2 = popups and dialogs, 3 = hover and pressed; panel = sidebars
+        bg: { 0: themed("bg-0"), 1: themed("bg-1"), 2: themed("bg-2"), 3: themed("bg-3") },
+        panel: themed("panel"),
+        line: themed("line"),
+        field: themed("field"),
+        control: themed("control"),
+        fg: { DEFAULT: themed("fg"), muted: themed("fg-muted") },
+        // accent is a fill; accent-coloured text and icons use link
+        accent: themed("accent"),
+        link: themed("link"),
+        selection: themed("selection"),
+        success: themed("success"),
+        // danger is text and icons; dangerSolid is a fill under white text
+        danger: themed("danger"),
+        dangerSolid: themed("danger-solid"),
+        warning: themed("warning"),
+        // object kinds and value types
+        hue: {
+          blue: themed("hue-blue"), purple: themed("hue-purple"), teal: themed("hue-teal"), amber: themed("hue-amber"),
+          green: themed("hue-green"), orange: themed("hue-orange"), pink: themed("hue-pink"),
+        },
         grid: {
-          bg: "#1e1f22",
-          // vertical lines are faint, horizontal ones barely visible (DataGrip)
-          line: "#2b2d30",
-          lineRow: "#232427",
-          header: "#1e1f22",
-          // the gutter is the grid background; only the text is muted
-          gutter: "#1e1f22",
-          gutterText: "#6f737a",
-          text: "#bcbec4",
-          null: "#6f737a",
-          // numbers use the normal text colour (right-aligned only)
-          number: "#bcbec4",
-          boolean: "#cf8e6d",
-          // selected cell and range: solid fill, no border
-          selection: "#2e436e",
-          selectionBorder: "#3574f0",
-          gutterSelected: "#3574f040",
-          inserted: "#294436",
-          updated: "#2d4a33",
-          deleted: "#4d2f33",
-          deletedText: "#e0777f",
-          keyIcon: "#e0a83a",
-          linkIcon: "#6f9bf0",
-          // WHERE / ORDER BY keywords
-          keyword: "#cf8e6d",
-          muted: "#868b94",
-          pill: "#2b2d30",
+          bg: themed("bg-1"),
+          line: themed("grid-line"),
+          lineRow: themed("grid-line-row"),
+          header: themed("bg-1"),
+          gutter: themed("bg-1"),
+          gutterText: themed("grid-null"),
+          text: themed("grid-text"),
+          null: themed("grid-null"),
+          number: themed("grid-text"),
+          boolean: themed("grid-boolean"),
+          selection: themed("selection"),
+          selectionBorder: themed("accent"),
+          gutterSelected: "rgb(var(--accent) / 0.25)",
+          inserted: themed("grid-inserted"),
+          updated: themed("grid-updated"),
+          deleted: themed("grid-deleted"),
+          deletedText: themed("danger"),
+          keyIcon: themed("grid-key"),
+          linkIcon: themed("link"),
+          keyword: themed("syntax-keyword"),
+          muted: themed("fg-muted"),
+          pill: themed("pill"),
         },
       },
+      boxShadow: { popup: "var(--shadow-popup)" },
       fontFamily: {
         sans: ["\"Inter Variable\"", "-apple-system", "BlinkMacSystemFont", "system-ui", "sans-serif"],
         mono: ["\"JetBrains Mono Variable\"", "ui-monospace", "SFMono-Regular", "Menlo", "monospace"],

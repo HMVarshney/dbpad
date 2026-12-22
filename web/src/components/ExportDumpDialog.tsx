@@ -55,8 +55,8 @@ export function ExportDumpDialog({ profileId, database, scope: initialScope }: {
       <div class="flex flex-col gap-3" data-testid="export-dump-dialog">
         <div class="text-fg-muted">{profile.name} · {database}{tools?.pgDump ? ` · pg_dump ${tools.pgDump.version}` : ""}</div>
         {tools && !tools.pgDump && (
-          <div class="text-red-400" data-testid="export-tool-missing">
-            pg_dump was not found. <button class="text-accent underline" onClick={() => { toolsDialog.value = true; }}>Set the Postgres tools folder</button>
+          <div class="text-danger" data-testid="export-tool-missing">
+            pg_dump was not found. <button class="text-link underline" onClick={() => { toolsDialog.value = true; }}>Set the Postgres tools folder</button>
           </div>
         )}
         <Field label="Scope">
@@ -98,9 +98,9 @@ export function ExportDumpDialog({ profileId, database, scope: initialScope }: {
           <CheckboxRow label="Add DROP statements (--clean --if-exists)" testId="export-clean" checked={options.clean} onChange={(checked) => setOption("clean", checked)} />
         </div>
         {scopeProblem && <div class="text-fg-muted">{scopeProblem}</div>}
-        {errorMessage && <div class="text-red-400" data-testid="export-error">{errorMessage}</div>}
+        {errorMessage && <div class="text-danger" data-testid="export-error">{errorMessage}</div>}
         <div class="flex justify-end gap-2">
-          <button class="btn" onClick={() => { exportDumpDialog.value = null; }}>Cancel</button>
+          <button class="btn-secondary" onClick={() => { exportDumpDialog.value = null; }}>Cancel</button>
           <button class={PRIMARY_BUTTON_CLASS} data-testid="export-start" disabled={starting || scopeProblem !== null || (tools !== null && !tools.pgDump)} onClick={() => void start()}>
             Choose file and export…
           </button>

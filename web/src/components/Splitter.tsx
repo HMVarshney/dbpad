@@ -29,8 +29,8 @@ export function Splitter({ onDrag, onDragEnd, orientation = "horizontal" }: Spli
     <div
       data-testid={isVertical ? "sidebar-splitter" : undefined}
       class={isVertical
-        ? "w-1 shrink-0 cursor-col-resize bg-line hover:bg-accent"
-        : "h-1 shrink-0 cursor-row-resize bg-line hover:bg-accent"}
+        ? "relative z-10 w-px shrink-0 cursor-col-resize bg-line before:absolute before:-left-1 before:-right-1 before:inset-y-0 hover:bg-accent"
+        : "relative z-10 h-px shrink-0 cursor-row-resize bg-line before:absolute before:-bottom-1 before:-top-1 before:inset-x-0 hover:bg-accent"}
       onPointerDown={startDrag}
     />
   );

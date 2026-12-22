@@ -32,12 +32,12 @@ export function PasswordDialog({ profile, onClose }: { profile: Profile; onClose
           autoFocus
           value={passwordText}
           onInput={(inputEvent) => setPasswordText(inputEvent.currentTarget.value)}
-          class="w-full rounded border border-line bg-bg-0 px-2 py-1 outline-none focus:border-accent"
+          class="w-full rounded border border-control bg-field px-2 py-1 outline-none focus:border-accent focus:ring-1 focus:ring-accent"
         />
-        {errorMessage && <p class="mt-2 text-red-400">{errorMessage}</p>}
+        {errorMessage && <p class="mt-2 text-danger">{errorMessage}</p>}
         <div class="mt-3 flex justify-end gap-2">
-          <button type="button" class="btn" onClick={onClose}>Cancel</button>
-          <button type="submit" class="btn !bg-accent !text-white" disabled={saving || !passwordText}>Save</button>
+          <button type="button" class="btn-secondary" onClick={onClose}>Cancel</button>
+          <button type="submit" class="btn-primary" disabled={saving || !passwordText}>Save</button>
         </div>
       </form>
     </Modal>

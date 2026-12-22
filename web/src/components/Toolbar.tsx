@@ -1,5 +1,7 @@
+import { modifierLabel, shiftLabel } from "../platform";
 import { useEffect } from "preact/hooks";
-import { History, ListTree, Play, PlayCircle, Square } from "lucide-preact";
+import { ChevronDown, Database, History, ListTree, Play, PlayCircle, Square } from "lucide-preact";
+import { showButtonMenu } from "./explorer/ContextMenu";
 import { databaseSelections, knownDatabaseInfos, loadDatabases } from "../state/explorer";
 import { FormatControl } from "./format/FormatControl";
 import { SaveIndicator } from "./SaveIndicator";
@@ -27,11 +29,11 @@ function DatabaseSelector({ editorTab, active }: { editorTab: EditorTab; active:
     knownDatabaseInfos(editorTab.profileId), databaseSelections.value[editorTab.profileId], currentDatabase,
   );
   return (
-    <label class="ml-2 flex items-center gap-1 text-fg-muted">
-      Database
+    <label class="ml-1 flex min-w-0 items-center gap-1 whitespace-nowrap text-fg-muted">
+      <Database size={13} class="shrink-0" aria-label="Database" />
       <select
-        data-testid="database-selector"
-        class="max-w-[200px] rounded border border-line bg-bg-0 px-1 py-0.5 text-fg"
+        data-testid="database-selector" title="Database"
+        class="max-w-[200px] rounded border border-control bg-field px-1 py-0.5 text-fg"
         value={currentDatabase}
         onChange={(changeEvent) => {
           const selectElement = changeEvent.currentTarget;
@@ -56,41 +58,44 @@ function DatabaseSelector({ editorTab, active }: { editorTab: EditorTab; active:
 
 export function Toolbar({ editorTab, active }: { editorTab: EditorTab; active: boolean }) {
   const isRunning = runtimeFor(editorTab.id).runningQueryId.value !== null;
-  const modifierLabel = navigator.platform.includes("Mac") ? "⌘" : "Ctrl+";
+  const canAnalyze = findProfile(editorTab.profileId)?.kind === "postgres";
   const { execution, parallelLimit, onFailure } = runSettings.value;
   const runModeLabel = [execution === "parallel" ? `×${parallelLimit}` : "", onFailure === "skip" ? "skip errors" : ""]
     .filter(Boolean).join(" · ");
   return (
-    <div class="flex h-8 shrink-0 items-center gap-1 border-b border-line bg-bg-1 px-2">
+    <div class="app-toolbar relative z-20 flex h-9 shrink-0 items-center gap-0.5 border-b border-line bg-bg-1 px-2">
       <button class="btn" disabled={isRunning} onClick={() => void runAtCursor(editorTab)} title={`Run statement (${modifierLabel}Enter)`}>
-        <Play size={14} class="text-green-400" /> Run
+        <Play size={14} class="text-success" /> <span class="toolbar-label">Run</span>
       </button>
-      <button class="btn" disabled={isRunning} onClick={() => void runAll(editorTab)} title={`Run all (${modifierLabel}⇧Enter)`}>
-        <PlayCircle size={14} class="text-green-400" /> Run all
-        {runModeLabel && <span class="text-[11px] text-fg-muted" data-testid="run-mode">{runModeLabel}</span>}
+      <button class="btn" disabled={isRunning} onClick={() => void runAll(editorTab)} title={`Run all (${modifierLabel}${shiftLabel}Enter)`}>
+        <PlayCircle size={14} class="text-success" /> <span class="toolbar-label">Run all</span>
+        {runModeLabel && <span class="toolbar-optional text-[11px] text-fg-muted" data-testid="run-mode">{runModeLabel}</span>}
       </button>
       <RunSettingsControl editorTab={editorTab} />
       <button
-        class="btn" disabled={isRunning} onClick={() => void explainAtCursor(editorTab, "plan")} data-testid="explain"
+        class={`btn ${canAnalyze ? "!rounded-r-none !pr-1" : ""}`} disabled={isRunning} onClick={() => void explainAtCursor(editorTab, "plan")} data-testid="explain"
         title="Show the execution plan of the selection or current statement (does not run it)"
       >
-        <ListTree size={14} /> Explain
+        <ListTree size={14} /> <span class="toolbar-label">Explain</span>
       </button>
-      {findProfile(editorTab.profileId)?.kind === "postgres" && (
+      {canAnalyze && (
         <button
-          class="btn" disabled={isRunning} onClick={() => void explainAtCursor(editorTab, "analyze")} data-testid="explain-analyze"
-          title="EXPLAIN ANALYZE: runs the statement for real and shows actual timings (plain SELECT only)"
+          class="btn !rounded-l-none !px-1" disabled={isRunning} data-testid="explain-menu" title="More explain options" aria-label="More explain options"
+          onClick={(mouseEvent) => showButtonMenu(mouseEvent, [{
+            label: "Explain analyze", title: "EXPLAIN ANALYZE: runs the statement for real and shows actual timings (plain SELECT only)",
+            onSelect: () => { void explainAtCursor(editorTab, "analyze"); },
+          }])}
         >
-          Explain analyze
+          <ChevronDown size={12} />
         </button>
       )}
-      <button class="btn" disabled={!isRunning} onClick={() => void cancelRunning(editorTab)} title="Cancel">
-        <Square size={13} class="text-red-400" /> Cancel
+      <button class="btn" disabled={!isRunning} onClick={() => void cancelRunning(editorTab)} title="Cancel" aria-label="Cancel">
+        <Square size={13} class="text-danger" />
       </button>
       <div class="ml-1"><FormatControl editorTab={editorTab} /></div>
       {runtimeFor(editorTab.id).inTransaction.value && (
         <span
-          class="ml-1 rounded bg-amber-500/25 px-1.5 py-0.5 text-[11px] font-semibold text-amber-300"
+          class="ml-1 rounded bg-warning/20 px-1.5 py-0.5 text-[11px] font-semibold text-warning"
           title="Open transaction — COMMIT or ROLLBACK"
           data-testid="tx-badge"
         >
@@ -98,10 +103,10 @@ export function Toolbar({ editorTab, active }: { editorTab: EditorTab; active: b
         </span>
       )}
       <DatabaseSelector editorTab={editorTab} active={active} />
-      <label class="ml-2 flex items-center gap-1 text-fg-muted">
-        Row cap
+      <label class="ml-1 flex min-w-0 items-center gap-1 whitespace-nowrap text-fg-muted">
+        <span class="toolbar-optional">Row cap</span>
         <select
-          class="rounded border border-line bg-bg-0 px-1 py-0.5 text-fg"
+          title="Row cap" class="rounded border border-control bg-field px-1 py-0.5 text-fg"
           value={rowCap.value}
           onChange={(changeEvent) => void changeRowCap(editorTab, Number(changeEvent.currentTarget.value))}
         >
@@ -113,9 +118,10 @@ export function Toolbar({ editorTab, active }: { editorTab: EditorTab; active: b
       <SaveIndicator editorTab={editorTab} />
       <button
         class={`btn ml-auto ${historyOpen.value ? "!bg-bg-3" : ""}`}
+        title="Query history" aria-label="History"
         onClick={() => { historyOpen.value = !historyOpen.value; }}
       >
-        <History size={14} /> History
+        <History size={14} />
       </button>
     </div>
   );

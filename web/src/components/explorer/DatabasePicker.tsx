@@ -69,7 +69,7 @@ function DatabasePickerBody({ profileId, anchorTop }: { profileId: string; ancho
     <div
       ref={popoverRef}
       data-testid="database-picker"
-      class="fixed left-2 z-50 flex max-h-[60vh] w-72 flex-col rounded border border-line bg-bg-2 shadow-xl"
+      class="fixed left-2 z-50 flex max-h-[60vh] w-72 flex-col popup"
       style={{ top }}
     >
       {!loaded && <div class="px-3 py-2 text-fg-muted">Loading databases…</div>}
@@ -78,7 +78,7 @@ function DatabasePickerBody({ profileId, anchorTop }: { profileId: string; ancho
           <Search size={12} class="pointer-events-none absolute left-3 text-fg-muted" />
           <input
             data-testid="database-filter" autoFocus
-            class="w-full rounded border border-line bg-bg-0 py-0.5 pl-6 pr-2 text-fg outline-none focus:border-accent"
+            class="w-full rounded border border-control bg-field py-0.5 pl-6 pr-2 text-fg outline-none focus:border-accent focus:ring-1 focus:ring-accent"
             placeholder="Filter databases" value={filterText}
             autoCapitalize="off" autoCorrect="off" spellcheck={false}
             onInput={(inputEvent) => setFilterText((inputEvent.currentTarget as HTMLInputElement).value)}

@@ -1,3 +1,4 @@
+import { modifierLabel, shiftLabel } from "../../platform";
 import { useEffect, useRef } from "preact/hooks";
 import { Search, X } from "lucide-preact";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -86,8 +87,8 @@ export function SearchBox({ profile }: { profile: Profile }) {
         <input
           ref={(inputElement) => { searchInputElement = inputElement; }}
           data-testid="explorer-search"
-          class="w-full rounded border border-line bg-bg-0 py-0.5 pl-6 pr-6 text-fg outline-none focus:border-accent"
-          placeholder={`Search ${profile.name}  (⌘⇧F)`}
+          class="w-full text-ellipsis rounded border border-control bg-field py-0.5 pl-6 pr-6 text-fg outline-none focus:border-accent focus:ring-1 focus:ring-accent"
+          placeholder={`Search ${profile.name}`} title={`Search ${profile.name} (${modifierLabel}${shiftLabel}F)`}
           value={query}
           spellcheck={false}
           autocomplete="off"
@@ -108,7 +109,7 @@ export function SearchBox({ profile }: { profile: Profile }) {
       {isRedis && (
         <select
           data-testid="search-database"
-          class="max-w-[40%] rounded border border-line bg-bg-0 px-1 py-0.5 text-fg"
+          class="max-w-[40%] rounded border border-control bg-field px-1 py-0.5 text-fg"
           title="Search in database"
           value={redisDatabase}
           onChange={(changeEvent) => setSearchDatabase(profile.id, changeEvent.currentTarget.value)}
@@ -121,7 +122,7 @@ export function SearchBox({ profile }: { profile: Profile }) {
       {profile.kind === "postgres" && (
         <select
           data-testid="search-database"
-          class="max-w-[40%] rounded border border-line bg-bg-0 px-1 py-0.5 text-fg"
+          class="max-w-[40%] rounded border border-control bg-field px-1 py-0.5 text-fg"
           title="Search in database"
           value={scopeDatabase}
           onChange={(changeEvent) => setSearchDatabase(profile.id, changeEvent.currentTarget.value)}
@@ -147,7 +148,7 @@ function SearchStatus({ profile }: { profile: Profile }) {
   if (!view || view.profileId !== profile.id) return null;
   const { result } = view;
   const parts: preact.ComponentChild[] = [];
-  if (view.status === "error") parts.push(<span class="text-red-400">{view.error}</span>);
+  if (view.status === "error") parts.push(<span class="text-danger">{view.error}</span>);
   else if (!result) parts.push(<span>Searching…</span>);
   if (result) {
     if (result.indexState === "building") {
@@ -159,11 +160,11 @@ function SearchStatus({ profile }: { profile: Profile }) {
       );
     } else if (result.indexState === "none") {
       parts.push(<span>{`No index yet${result.indexError ? `: ${result.indexError}` : ""}`}</span>);
-      parts.push(<button class="text-accent hover:underline" onClick={() => { void refreshConnection(profile.id); }}>Refresh</button>);
+      parts.push(<button class="text-link hover:underline" onClick={() => { void refreshConnection(profile.id); }}>Refresh</button>);
     } else if (result.indexedAt) {
       parts.push(<span data-testid="indexed-at">{`indexed ${formatAge(result.indexedAt)}`}</span>);
       parts.push(
-        <button class="text-accent hover:underline" data-testid="index-refresh" onClick={() => { void refreshConnection(profile.id); }}>
+        <button class="text-link hover:underline" data-testid="index-refresh" onClick={() => { void refreshConnection(profile.id); }}>
           Refresh
         </button>,
       );
@@ -202,17 +203,17 @@ function RedisSearchResults({ profile }: { profile: Profile }) {
   return (
     <div class="flex max-h-[45%] min-h-[72px] shrink-0 flex-col border-b border-line" data-testid="search-results">
       <div class="flex shrink-0 flex-wrap items-center gap-x-2 border-b border-line px-2 py-1 text-[11px] text-fg-muted" data-testid="search-status">
-        {current?.status === "error" && <span class="text-red-400">{current.error}</span>}
+        {current?.status === "error" && <span class="text-danger">{current.error}</span>}
         {current?.status === "loading" && <span>Searching…</span>}
         {current?.status === "done" && (
           <span data-testid="redis-search-summary">
             {`${keys.length.toLocaleString("en-US")} ${keys.length === 1 ? "key" : "keys"} in db${current.database} matching ${current.pattern}${current.done ? "" : " so far"}`}
           </span>
         )}
-        {current?.status === "done" && current.error && <span class="text-red-400">{current.error}</span>}
+        {current?.status === "done" && current.error && <span class="text-danger">{current.error}</span>}
         {showLoadMore && (
           <button
-            class="text-accent hover:underline disabled:opacity-60" data-testid="redis-search-load-more" disabled={current.loadingMore}
+            class="text-link hover:underline disabled:opacity-60" data-testid="redis-search-load-more" disabled={current.loadingMore}
             onClick={() => { void loadMoreRedisSearch(); }}
           >{current.loadingMore ? "Loading…" : LOAD_MORE_LABEL}</button>
         )}

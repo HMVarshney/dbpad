@@ -31,7 +31,7 @@ export function PendingChangesBar({ editorTab, resultTab }: { editorTab: EditorT
   return (
     <div class="shrink-0 border-t border-line bg-bg-2" data-testid="pending-bar">
       <div class="flex h-7 items-center gap-2 px-3">
-        <span class="font-medium text-amber-300" data-testid="pending-count">{formatChangeCount(changeCount)}</span>
+        <span class="font-medium text-warning" data-testid="pending-count">{formatChangeCount(changeCount)}</span>
         <span class="text-fg-muted">·</span>
         <button
           class="btn !py-0"
@@ -43,7 +43,7 @@ export function PendingChangesBar({ editorTab, resultTab }: { editorTab: EditorT
         </button>
         <span class="text-fg-muted">·</span>
         <button
-          class="btn !py-0 font-medium text-green-400"
+          class="btn !py-0 font-medium text-success"
           data-testid="commit"
           disabled={isBusy || isStatementRunning}
           title={isStatementRunning ? "A statement is running on this tab" : "Apply the pending changes"}
@@ -63,7 +63,7 @@ export function PendingChangesBar({ editorTab, resultTab }: { editorTab: EditorT
         {isBusy && <span class="text-fg-muted">Applying…</span>}
       </div>
       {editError && (
-        <div class="whitespace-pre-wrap border-t border-line bg-red-950/40 px-3 py-1 font-mono text-[12px] text-red-400" data-testid="edit-error">
+        <div class="whitespace-pre-wrap border-t border-line bg-danger/15 px-3 py-1 font-mono text-[12px] text-danger" data-testid="edit-error">
           {editError}
         </div>
       )}

@@ -1,3 +1,4 @@
+import { linkClickLabel } from "../platform";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { ArrowUpRight, ChevronsUpDown, Columns3, Funnel, Key, Link, Undo2 } from "lucide-preact";
 import { showContextMenu, type ContextMenuItem } from "./explorer/ContextMenu";
@@ -519,7 +520,7 @@ export function Grid({
                   {showTypes && <span class="min-w-0 shrink-[3] truncate text-[11px] text-grid-muted">{columnDefinition.type}</span>}
                   {!plainHeaders && <button
                     class={`btn !p-0.5 shrink-0 ${
-                      hasColumnFilter || isFilterOpen ? "text-accent opacity-100"
+                      hasColumnFilter || isFilterOpen ? "text-link opacity-100"
                         : "text-grid-muted opacity-60 hover:!opacity-100"
                     } ${isDuplicateName ? "cursor-not-allowed" : ""}`}
                     data-testid="column-filter-funnel"
@@ -583,7 +584,7 @@ export function Grid({
                 }`}
                 style={{ width: ROW_NUMBER_WIDTH, height: ROW_HEIGHT, lineHeight: `${ROW_HEIGHT - 1}px` }}
               >
-                {isNewRow ? <span class="text-green-400" data-testid="inserted-marker">+</span> : virtualRow.index + 1}
+                {isNewRow ? <span class="text-success" data-testid="inserted-marker">+</span> : virtualRow.index + 1}
                 {rowHasChange && (
                   <button
                     class="absolute left-0.5 top-[3px] flex h-4 w-4 items-center justify-center rounded bg-bg-3 text-fg opacity-0 hover:bg-accent group-hover:opacity-100"
@@ -638,11 +639,11 @@ export function Grid({
                     {linkState && (
                       <button
                         class={`absolute right-0 top-0 hidden h-full w-5 items-center justify-center bg-grid-header group-hover/cell:flex ${
-                          linkState.ok ? "text-accent hover:bg-accent hover:text-white" : "cursor-not-allowed text-fg-muted opacity-70"
+                          linkState.ok ? "text-link hover:bg-selection" : "cursor-not-allowed text-fg-muted opacity-70"
                         }`}
                         data-testid="fk-arrow"
                         disabled={!linkState.ok}
-                        title={linkState.ok ? "Go to referenced row (⌘-click)" : linkState.reason}
+                        title={linkState.ok ? `Go to referenced row (${linkClickLabel})` : linkState.reason}
                         onMouseDown={(mouseEvent) => mouseEvent.stopPropagation()}
                         onDblClick={(doubleClickEvent) => doubleClickEvent.stopPropagation()}
                         onClick={(mouseEvent) => {

@@ -3778,7 +3778,6 @@ SOFTWARE.
 @codemirror/search 6.7.3 (MIT)
 @codemirror/state 6.7.6 (MIT)
 @codemirror/streamparser 6.0.0 (MIT)
-@codemirror/theme-one-dark 6.1.3 (MIT)
 @codemirror/view 6.44.3 (MIT)
 ================================================================================
 

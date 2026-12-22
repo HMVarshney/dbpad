@@ -37,13 +37,13 @@ export function HistoryPanel({ profileId }: { profileId: string }) {
   }, [searchText, currentProfileOnly, profileId, refreshVersion]);
 
   return (
-    <aside class="flex h-full w-80 shrink-0 flex-col border-l border-line bg-bg-1">
+    <aside class="flex h-full w-80 shrink-0 flex-col border-l border-line bg-panel">
       <div class="space-y-1 border-b border-line p-2">
         <input autoCapitalize="off" autoCorrect="off" spellcheck={false}
           placeholder="Search history…"
           value={searchText}
           onInput={(inputEvent) => setSearchText(inputEvent.currentTarget.value)}
-          class="w-full rounded border border-line bg-bg-0 px-2 py-1 outline-none focus:border-accent"
+          class="w-full rounded border border-control bg-field px-2 py-1 outline-none focus:border-accent focus:ring-1 focus:ring-accent"
         />
         <label class="flex items-center gap-1 text-fg-muted">
           <input autoCapitalize="off" autoCorrect="off" spellcheck={false}
@@ -55,7 +55,7 @@ export function HistoryPanel({ profileId }: { profileId: string }) {
         </label>
       </div>
       <div class="min-h-0 flex-1 overflow-y-auto">
-        {errorMessage && <div class="p-2 text-red-400">{errorMessage}</div>}
+        {errorMessage && <div class="p-2 text-danger">{errorMessage}</div>}
         {entries.map((historyEntry) => (
           <div
             key={historyEntry.id}
@@ -64,7 +64,7 @@ export function HistoryPanel({ profileId }: { profileId: string }) {
             onClick={() => insertAtEnd(historyEntry.statement)}
           >
             <div class="line-clamp-3 whitespace-pre-wrap break-all font-mono text-[11px]">{historyEntry.statement}</div>
-            <div class={`mt-0.5 text-[10px] ${historyEntry.errorMessage ? "text-red-400" : "text-fg-muted"}`}>
+            <div class={`mt-0.5 text-[10px] ${historyEntry.errorMessage ? "text-danger" : "text-fg-muted"}`}>
               {new Date(historyEntry.startedAt).toLocaleString()} · {historyEntry.durationMs} ms
               {historyEntry.errorMessage ? ` · ${historyEntry.errorMessage}` : ` · ${historyEntry.rowsReturned} rows`}
             </div>

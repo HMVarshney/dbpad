@@ -193,7 +193,7 @@ export function ColumnFilterPopover({ editorTab, resultTab, columnIndex, anchorR
   return (
     <div
       ref={popoverRef}
-      class="fixed z-50 select-text rounded border border-line bg-bg-2 p-2 font-sans text-[12px] text-fg shadow-xl"
+      class="fixed z-50 select-text popup p-2 font-sans text-[12px] text-fg"
       style={{ top: anchorRect.bottom + 2, left, width: POPOVER_WIDTH }}
       data-testid="column-filter-popover"
     >
@@ -202,7 +202,7 @@ export function ColumnFilterPopover({ editorTab, resultTab, columnIndex, anchorR
       </div>
       <div class="flex items-center gap-1">
         <select
-          class="rounded border border-line bg-bg-0 px-1 py-0.5 text-fg"
+          class="rounded border border-control bg-field px-1 py-0.5 text-fg"
           data-testid="filter-operator"
           value={operator}
           onChange={(changeEvent) => setOperator(changeEvent.currentTarget.value as DraftOperator)}
@@ -214,7 +214,7 @@ export function ColumnFilterPopover({ editorTab, resultTab, columnIndex, anchorR
         {needsValue && (
           <input autoCapitalize="off" autoCorrect="off" spellcheck={false}
             ref={valueInputRef}
-            class="min-w-0 flex-1 rounded border border-line bg-bg-0 px-1.5 py-0.5 font-mono text-fg outline-none focus:border-accent"
+            class="min-w-0 flex-1 rounded border border-control bg-field px-1.5 py-0.5 font-mono text-fg outline-none focus:border-accent focus:ring-1 focus:ring-accent"
             data-testid="filter-value"
             placeholder="value"
             autocomplete="off"
@@ -228,18 +228,18 @@ export function ColumnFilterPopover({ editorTab, resultTab, columnIndex, anchorR
       </div>
       <div class="mt-2 border-t border-line pt-2">
         <input autoCapitalize="off" autoCorrect="off" spellcheck={false}
-          class="mb-1 w-full rounded border border-line bg-bg-0 px-1.5 py-0.5 outline-none focus:border-accent"
+          class="mb-1 w-full rounded border border-control bg-field px-1.5 py-0.5 outline-none focus:border-accent focus:ring-1 focus:ring-accent"
           data-testid="filter-values-search"
           placeholder="Search values…"
           autocomplete="off"
           value={searchText}
           onInput={(inputEvent) => setSearchText(inputEvent.currentTarget.value)}
         />
-        <div class="max-h-48 overflow-auto rounded border border-line bg-bg-0" data-testid="filter-values-list">
+        <div class="max-h-48 overflow-auto rounded border border-control bg-field" data-testid="filter-values-list">
           {listState.status === "loading" && (
             <div class="p-2 text-fg-muted" data-testid="filter-values-loading">{needsServerSearch ? "Searching all values…" : "Loading values…"}</div>
           )}
-          {listState.status === "error" && <div class="whitespace-pre-wrap p-2 text-red-400">{listState.message}</div>}
+          {listState.status === "error" && <div class="whitespace-pre-wrap p-2 text-danger">{listState.message}</div>}
           {listState.status === "loaded" && visibleOptions.length === 0 && (
             <div class="p-2 text-fg-muted">{needle === "" ? "No values" : "No matches"}</div>
           )}
@@ -265,7 +265,7 @@ export function ColumnFilterPopover({ editorTab, resultTab, columnIndex, anchorR
       <div class="mt-2 flex justify-end gap-1">
         <button class="btn border border-line" data-testid="filter-clear-column" onClick={clearColumn}>Clear</button>
         <button
-          class="btn bg-accent !text-white hover:!bg-accent/80"
+          class="btn-primary"
           data-testid="filter-apply"
           disabled={!canApply}
           onClick={applyFromButton}

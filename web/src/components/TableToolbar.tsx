@@ -27,7 +27,7 @@ export function TableToolbar({ editorTab, resultTab, selection }: TableToolbarPr
         class="grid-tool" data-testid="table-refresh" aria-label="Refresh" disabled={isRunning} title="Reload (re-run the query)"
         onClick={() => void runTableTab(editorTab)}
       >
-        <RefreshCw size={14} class="text-green-400" />
+        <RefreshCw size={14} class="text-success" />
       </button>
       <button
         class={`grid-tool ${historyOpen.value ? "!bg-bg-3" : ""}`} data-testid="table-history" aria-label="History" title="Query history"
@@ -39,7 +39,7 @@ export function TableToolbar({ editorTab, resultTab, selection }: TableToolbarPr
         class="grid-tool" data-testid="table-cancel" aria-label="Cancel" disabled={!isRunning}
         onClick={() => void cancelRunning(editorTab)} title="Cancel"
       >
-        <Square size={13} class="text-red-400" />
+        <Square size={13} class="text-danger" />
       </button>
       {resultTab && isEditable && (
         <>
@@ -49,7 +49,7 @@ export function TableToolbar({ editorTab, resultTab, selection }: TableToolbarPr
       )}
       {runtimeFor(editorTab.id).inTransaction.value && (
         <span
-          class="ml-1 rounded bg-amber-500/25 px-1.5 py-0.5 text-[11px] font-semibold text-amber-300"
+          class="ml-1 rounded bg-warning/20 px-1.5 py-0.5 text-[11px] font-semibold text-warning"
           title="Open transaction — COMMIT or ROLLBACK"
           data-testid="tx-badge"
         >

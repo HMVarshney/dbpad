@@ -1,0 +1,38 @@
+/*
+ * Int UI colours (the JetBrains New UI palette) as "R G B" triples, so Tailwind can add opacity.
+ * This is the only file with colour values: components use the names from tailwind.config.js.
+ */
+:root {
+  color-scheme: dark;
+  --bg-0: 30 31 34; --bg-1: 30 31 34; --bg-2: 43 45 48; --bg-3: 57 59 64; --panel: 43 45 48;
+  --field: 30 31 34; --control: 78 81 87; --line: 57 59 64;
+  --fg: 223 225 229; --fg-muted: 157 160 168;
+  /* dbpad's own accent, not Int UI's */ --accent: 76 141 255; --link: 107 155 250; --selection: 46 67 110;
+  --success: 95 173 101; --danger: 227 119 116; --danger-solid: 199 78 78; --warning: 242 197 92;
+  --hue-blue: 84 138 247; --hue-purple: 165 113 230; --hue-teal: 36 163 148; --hue-amber: 214 174 88;
+  --hue-green: 95 173 101; --hue-orange: 224 133 95; --hue-pink: 214 110 160;
+  --grid-line: 43 45 48; --grid-line-row: 35 36 39; --grid-text: 188 190 196; --grid-null: 111 115 122;
+  --grid-boolean: 207 142 109; --grid-inserted: 41 68 54; --grid-updated: 45 74 51; --grid-deleted: 77 47 51;
+  --grid-key: 224 168 58; --pill: 43 45 48;
+  --syntax-keyword: 207 142 109; --syntax-string: 106 171 115; --syntax-number: 42 172 184; --syntax-comment: 122 126 133;
+  --syntax-function: 86 168 245; --syntax-text: 188 190 196; --editor-line: 38 40 46; --editor-gutter: 75 80 89;
+  --editor-match: 67 69 74; --scrollbar: 78 81 87;
+  --shadow-popup: 0 8px 24px rgb(0 0 0 / 0.45);
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg-0: 255 255 255; --bg-1: 255 255 255; --bg-2: 255 255 255; --bg-3: 235 236 240; --panel: 247 248 250;
+  --field: 255 255 255; --control: 201 204 214; --line: 223 225 229;
+  --fg: 30 31 34; --fg-muted: 108 112 126;
+  --accent: 38 103 230; --link: 30 88 200; --selection: 212 226 255;
+  --success: 32 128 58; --danger: 188 48 62; --danger-solid: 207 54 69; --warning: 146 91 4;
+  --hue-blue: 53 116 240; --hue-purple: 131 74 194; --hue-teal: 16 128 116; --hue-amber: 164 103 4;
+  --hue-green: 32 128 58; --hue-orange: 190 84 32; --hue-pink: 184 58 122;
+  --grid-line: 235 236 240; --grid-line-row: 242 243 246; --grid-text: 30 31 34; --grid-null: 129 133 148;
+  --grid-boolean: 0 51 179; --grid-inserted: 218 244 222; --grid-updated: 226 243 211; --grid-deleted: 255 224 224;
+  --grid-key: 194 125 4; --pill: 247 248 250;
+  --syntax-keyword: 0 51 179; --syntax-string: 6 125 23; --syntax-number: 23 80 235; --syntax-comment: 122 126 133;
+  --syntax-function: 0 98 122; --syntax-text: 8 8 8; --editor-line: 245 248 254; --editor-gutter: 174 179 194;
+  --editor-match: 223 225 229; --scrollbar: 201 204 214;
+  --shadow-popup: 0 8px 24px rgb(39 40 46 / 0.18);
+}

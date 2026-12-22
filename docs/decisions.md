@@ -169,3 +169,11 @@ Hard-to-reverse decisions, oldest first. Append only; format and rules: the deci
 - **By:** user (open source, bundle ID, no company references); AI (Apache-2.0), accepted by user
 - **Replaces:** none
 - **Check:** none
+
+## 2026-12-23 — One design system, modelled on JetBrains Int UI
+- **Decision:** The UI follows Int UI's structure, sizes and light and dark palettes, on macOS and Linux alike, built from dbpad's own components on Tailwind. Accent, logo and icons (Lucide) are dbpad's own. Platform differences stay in one file (`web/src/platform.ts`).
+- **Why:** Int UI is made for dense database tools and looks at home on both systems; one design is one thing to build and test.
+- **Rejected:** Apple HIG (foreign on Linux), Material and Fluent (too roomy, tied to other platforms), a separate design per platform (double the work), a component library.
+- **By:** user (Int UI); AI (one system, own components), accepted by user
+- **Replaces:** none
+- **Check:** `web/src/themeUsage.test.ts` (no fixed colours in components, every colour has a light and a dark value).

@@ -19,7 +19,7 @@ import { connectionMenuItems, consoleMenuItems, databaseOrSchemaMenuItems, objec
 import { RedisKeyBadge } from "./RedisKeyBadge";
 import { formatTtlCompact } from "../redis/redisValues";
 
-export const TREE_ROW_HEIGHT = 22;
+export const TREE_ROW_HEIGHT = 24;
 const INDENT_PX = 12;
 
 type ObjectRow = Extract<ExplorerRow, { type: "object" }>;
@@ -52,7 +52,7 @@ function ConnectionRowContent(
   const stop = (clickEvent: MouseEvent, action: () => void) => { clickEvent.stopPropagation(); action(); };
   return (
     <>
-      <span class="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: profileColor(profile) ?? "#555b64" }} />
+      <span class="h-2 w-2 shrink-0 rounded-full bg-fg-muted/60" style={{ backgroundColor: profileColor(profile) }} />
       <span class="truncate">{profile.name}</span>
       {databaseCount && (
         <button
@@ -65,7 +65,7 @@ function ConnectionRowContent(
         <span class="rounded bg-bg-3 px-1 text-[10px] text-fg-muted" title="Team connection (read-only settings)">team</span>
       )}
       {profile.prod && (
-        <span class="rounded bg-red-600/80 px-1 text-[10px] font-semibold uppercase text-white">prod</span>
+        <span class="rounded bg-dangerSolid px-1 text-[10px] font-semibold uppercase text-white">prod</span>
       )}
       {profile.readOnly && <Lock size={11} class="shrink-0 text-fg-muted" aria-label="read-only" />}
       <span class="ml-auto flex shrink-0 items-center">
@@ -86,7 +86,7 @@ function ConnectionRowContent(
                 onClick={(clickEvent) => stop(clickEvent, () => { connectionForm.value = { duplicateOf: profile }; })}
               ><Copy size={12} /></button>
               <button
-                class="btn !p-0.5 hover:text-red-400" title="Delete" aria-label={`Delete ${profile.name}`}
+                class="btn !p-0.5 hover:text-danger" title="Delete" aria-label={`Delete ${profile.name}`}
                 onClick={(clickEvent) => stop(clickEvent, () => { void deleteConnection(profile); })}
               ><Trash2 size={12} /></button>
             </>
@@ -94,7 +94,7 @@ function ConnectionRowContent(
         </span>
         {!profile.hasPassword && profile.kind !== "redis" && (
           <button
-            class="btn !p-0.5 text-yellow-400" title="Set password" aria-label={`Set password for ${profile.name}`}
+            class="btn !p-0.5 text-warning" title="Set password" aria-label={`Set password for ${profile.name}`}
             onClick={(clickEvent) => stop(clickEvent, () => onSetPassword(profile))}
           ><KeyRound size={12} /></button>
         )}
@@ -206,16 +206,16 @@ function RowContent({ row, onSetPassword }: { row: ExplorerRow; onSetPassword: (
       if (row.status === "error") {
         return (
           <>
-            <span class="truncate text-red-400" title={row.message}>{row.message}</span>
+            <span class="truncate text-danger" title={row.message}>{row.message}</span>
             <button
-              class="shrink-0 text-accent hover:underline" data-testid="retry-link"
+              class="shrink-0 text-link hover:underline" data-testid="retry-link"
               onClick={(clickEvent) => { clickEvent.stopPropagation(); void loadMoreRedisKeys(row.profileId, row.database); }}
             >retry</button>
           </>
         );
       }
       return (
-        <span class="truncate text-accent" data-testid="redis-load-more">
+        <span class="truncate text-link" data-testid="redis-load-more">
           {row.status === "loading" ? "Loading…"
             : `Load more… (${row.loadedCount.toLocaleString("en-US")}${row.totalCount !== undefined ? ` of ${row.totalCount.toLocaleString("en-US")}` : ""} loaded)`}
         </span>
@@ -244,7 +244,7 @@ function RowContent({ row, onSetPassword }: { row: ExplorerRow; onSetPassword: (
       return (
         <>
           {row.column.isPrimaryKey || row.column.isSortingKey
-            ? <KeyRound size={12} class="shrink-0 text-amber-400" aria-label="key" />
+            ? <KeyRound size={12} class="shrink-0 text-hue-amber" aria-label="key" />
             : <span class="inline-block w-3 shrink-0" />}
           <span class="truncate">{row.column.name}</span>
           <span class="ml-auto shrink-0 truncate pl-2 text-[11px] text-fg-muted">{row.column.type}</span>
@@ -255,7 +255,7 @@ function RowContent({ row, onSetPassword }: { row: ExplorerRow; onSetPassword: (
       const dotColor = profileColor(profile);
       return (
         <>
-          <span class="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: dotColor ?? "#555b64" }} />
+          <span class="h-2 w-2 shrink-0 rounded-full bg-fg-muted/60" style={{ backgroundColor: dotColor }} />
           <span class="truncate" style={{ color: dotColor }}>{profile?.name ?? row.profileId}</span>
           {row.count !== undefined && <Muted>{String(row.count)}</Muted>}
         </>
@@ -289,10 +289,10 @@ function RowContent({ row, onSetPassword }: { row: ExplorerRow; onSetPassword: (
       if (row.statusKind === "error") {
         return (
           <>
-            <span class="truncate text-red-400" title={row.message}>{row.message}</span>
+            <span class="truncate text-danger" title={row.message}>{row.message}</span>
             {row.reload && (
               <button
-                class="shrink-0 text-accent hover:underline" data-testid="retry-link"
+                class="shrink-0 text-link hover:underline" data-testid="retry-link"
                 onClick={(clickEvent) => { clickEvent.stopPropagation(); if (row.reload) void reloadTarget(row.reload); }}
               >retry</button>
             )}
@@ -462,13 +462,13 @@ export function ExplorerTree({ onSetPassword, rows = explorerRows.value, testId 
                 data-profile={row.type === "connection" ? rowLabelForTest(row) : undefined}
                 data-profile-id={row.type === "connection" ? row.profileId : undefined}
                 title={rowTitle(row)}
-                class={`group absolute left-0 top-0 flex w-full cursor-pointer items-center gap-1.5 whitespace-nowrap pr-2 ${
-                  isSelected ? "bg-accent/25" : "hover:bg-bg-3"
+                class={`group absolute left-1 right-1 top-0 flex items-center gap-1.5 whitespace-nowrap rounded pr-2 ${
+                  isSelected ? "bg-selection" : row.type === "section" ? "" : "cursor-pointer hover:bg-bg-3"
                 }`}
                 style={{
                   height: TREE_ROW_HEIGHT,
                   transform: `translateY(${virtualRow.start}px)`,
-                  paddingLeft: 6 + row.depth * INDENT_PX,
+                  paddingLeft: 2 + row.depth * INDENT_PX,
                 }}
                 onClick={() => handleClick(row)}
                 onDblClick={() => { if (row.type === "object" || row.type === "redisKey") openRow(row); }}

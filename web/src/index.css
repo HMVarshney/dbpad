@@ -1,18 +1,35 @@
+@import "./theme.css";
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 html, body, #app { height: 100%; margin: 0; }
-body { background: #16171a; color: #d4d7dc; font: 13px/1.45 "Inter Variable", -apple-system, BlinkMacSystemFont, system-ui, sans-serif; font-feature-settings: "cv11", "ss01"; -webkit-font-smoothing: antialiased; overflow: hidden; }
-* { scrollbar-width: thin; scrollbar-color: #444a52 transparent; }
+body { background: rgb(var(--bg-0)); color: rgb(var(--fg)); font: 13px/1.45 "Inter Variable", -apple-system, BlinkMacSystemFont, system-ui, sans-serif; font-feature-settings: "cv11", "ss01"; -webkit-font-smoothing: antialiased; overflow: hidden; }
+* { scrollbar-width: thin; scrollbar-color: rgb(var(--scrollbar)) transparent; }
 button { font: inherit; }
-/* the tab strip is only 32px tall: a scrollbar would cover the titles, so it scrolls by wheel/trackpad instead */
+/* the tab strip has no room for a scrollbar: it would cover the titles, so it scrolls by wheel/trackpad instead */
 .tab-strip { scrollbar-width: none; }
 .tab-strip::-webkit-scrollbar { display: none; }
-.cm-editor { height: 100%; background: #1c1e22; }
-.cm-editor.cm-focused { outline: none; }
-.cm-scroller { font-family: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; line-height: 1.6; font-variant-ligatures: none; }
 .font-mono { font-variant-ligatures: none; }
-.cm-running-statement { background: rgba(76, 141, 255, 0.28); transition: background 0.6s; }
-.grid-tool { @apply inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-muted hover:bg-bg-3 hover:text-fg disabled:opacity-35 disabled:hover:bg-transparent; }
-.btn { @apply inline-flex items-center gap-1 rounded px-2 py-1 text-fg hover:bg-bg-3 disabled:opacity-40 disabled:hover:bg-transparent; }
+.cm-editor { height: 100%; }
+.cm-editor.cm-focused { outline: none; }
+.cm-running-statement { background: rgb(var(--accent) / 0.28); transition: background 0.6s; }
+
+@layer components {
+  .btn { @apply inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded px-2 py-1 text-fg hover:bg-bg-3 disabled:opacity-40 disabled:hover:bg-transparent; }
+  .btn-primary, .btn-secondary, .btn-danger { @apply inline-flex h-7 min-w-[72px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded border px-3 disabled:opacity-40; }
+  .btn-primary { @apply border-accent bg-accent text-white hover:bg-accent/85; }
+  .btn-secondary { @apply border-control bg-transparent text-fg hover:bg-bg-3 disabled:hover:bg-transparent; }
+  .btn-danger { @apply border-dangerSolid bg-dangerSolid text-white hover:bg-dangerSolid/85; }
+  .grid-tool { @apply inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-muted hover:bg-bg-3 hover:text-fg disabled:opacity-35 disabled:hover:bg-transparent; }
+  .popup { @apply rounded-lg border border-line bg-bg-2 shadow-popup; }
+}
+:is(.btn, .btn-primary, .btn-secondary, .btn-danger, .grid-tool):focus-visible { outline: 2px solid rgb(var(--accent)); outline-offset: 1px; }
+/* one look for selects on every platform (GTK and macOS draw very different native ones) */
+select { appearance: none; -webkit-appearance: none; padding-right: 20px !important; background-repeat: no-repeat; background-position: right 5px center; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23868a91' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+input[type="checkbox"], input[type="radio"] { accent-color: rgb(var(--accent)); }
+
+/* the console toolbar drops labels before anything wraps or gets cut off */
+.app-toolbar { container-type: inline-size; }
+@container (max-width: 820px) { .toolbar-optional { display: none; } }
+@container (max-width: 660px) { .toolbar-label { display: none; } }

@@ -14,10 +14,10 @@ type ReportFilter = "all" | "done" | "failed" | "cancelled" | "notRun";
 const ROW_HEIGHT = 26;
 
 function StatusIcon({ status }: { status: StatementStatus }) {
-  if (status === "done") return <Check size={13} class="text-green-400" />;
-  if (status === "failed") return <X size={13} class="text-red-400" />;
-  if (status === "cancelled") return <Ban size={13} class="text-amber-300" />;
-  if (status === "running") return <Loader2 size={13} class="animate-spin text-yellow-400" />;
+  if (status === "done") return <Check size={13} class="text-success" />;
+  if (status === "failed") return <X size={13} class="text-danger" />;
+  if (status === "cancelled") return <Ban size={13} class="text-warning" />;
+  if (status === "running") return <Loader2 size={13} class="animate-spin text-warning" />;
   if (status === "queued") return <Circle size={11} class="text-fg-muted" />;
   return <Minus size={13} class="text-fg-muted" />;
 }
@@ -63,14 +63,14 @@ export function RunReportView({ editorTab, report }: { editorTab: EditorTab; rep
             {report.finished ? "Run report" : `Running ${finishedCount(totals)}/${totals.total}`}
           </span>
           <span class="flex flex-wrap gap-x-3" data-testid="run-report-counts">
-            <span class="text-green-400">{totals.succeeded} succeeded</span>
-            <span class={totals.failed > 0 ? "text-red-400" : "text-fg-muted"}>{totals.failed} failed</span>
+            <span class="text-success">{totals.succeeded} succeeded</span>
+            <span class={totals.failed > 0 ? "text-danger" : "text-fg-muted"}>{totals.failed} failed</span>
             {report.finished ? (
               <>
-                <span class={totals.cancelled > 0 ? "text-amber-300" : "text-fg-muted"}>{totals.cancelled} cancelled</span>
+                <span class={totals.cancelled > 0 ? "text-warning" : "text-fg-muted"}>{totals.cancelled} cancelled</span>
                 <span class="text-fg-muted">{totals.notRun} not run</span>
               </>
-            ) : <span class="text-yellow-400">{totals.running} running</span>}
+            ) : <span class="text-warning">{totals.running} running</span>}
             <span class="text-fg-muted">of {totals.total}</span>
           </span>
           <span class="text-fg-muted">{elapsedText}</span>
@@ -80,8 +80,8 @@ export function RunReportView({ editorTab, report }: { editorTab: EditorTab; rep
           {report.database && ` · ${report.database}`} · {totals.rowsReturned.toLocaleString()} rows returned,{" "}
           {totals.rowsAffected.toLocaleString()} affected
         </div>
-        {report.fallbackNotice && <div class="text-amber-300" data-testid="run-report-fallback">{report.fallbackNotice}</div>}
-        {report.stopReason && <div class="text-amber-300" data-testid="run-report-stop">{report.stopReason}</div>}
+        {report.fallbackNotice && <div class="text-warning" data-testid="run-report-fallback">{report.fallbackNotice}</div>}
+        {report.stopReason && <div class="text-warning" data-testid="run-report-stop">{report.stopReason}</div>}
         <div class="mt-1 flex flex-wrap items-center gap-1">
           {filters.map((option) => (
             <button
@@ -114,7 +114,7 @@ export function RunReportView({ editorTab, report }: { editorTab: EditorTab; rep
             return (
               <div
                 key={virtualRow.key} data-index={virtualRow.index} ref={rowVirtualizer.measureElement}
-                class={`absolute left-0 top-0 w-full cursor-pointer border-b border-line/50 px-3 py-1 ${isSelected ? "bg-bg-3" : "hover:bg-bg-2"}`}
+                class={`absolute left-0 top-0 w-full cursor-pointer border-b border-line/50 px-3 py-1 ${isSelected ? "bg-bg-3" : "hover:bg-bg-3/60"}`}
                 style={{ transform: `translateY(${virtualRow.start}px)` }}
                 data-testid="run-report-row" data-status={entry.status}
                 onClick={(clickEvent) => {
@@ -130,7 +130,7 @@ export function RunReportView({ editorTab, report }: { editorTab: EditorTab; rep
                   <span class="flex w-4 shrink-0 justify-center" title={entry.status}><StatusIcon status={entry.status} /></span>
                   <span class="min-w-0 flex-1 truncate" title={entry.text}>{firstLine(entry.text)}</span>
                   {!isFailed && entry.errorMessage && (
-                    <span class={`max-w-[35%] text-amber-300 ${isSelected ? "whitespace-pre-wrap" : "truncate"}`} title={entry.errorMessage}>
+                    <span class={`max-w-[35%] text-warning ${isSelected ? "whitespace-pre-wrap" : "truncate"}`} title={entry.errorMessage}>
                       {entry.errorMessage}
                     </span>
                   )}
@@ -154,7 +154,7 @@ export function RunReportView({ editorTab, report }: { editorTab: EditorTab; rep
                   </span>
                 </div>
                 {isFailed && (
-                  <div class="ml-[60px] cursor-text select-text whitespace-pre-wrap break-words text-red-400" data-testid="run-report-error">
+                  <div class="ml-[60px] cursor-text select-text whitespace-pre-wrap break-words text-danger" data-testid="run-report-error">
                     {entry.errorMessage}
                   </div>
                 )}

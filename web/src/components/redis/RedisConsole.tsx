@@ -1,3 +1,4 @@
+import { modifierLabel } from "../../platform";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { History, Play, PlayCircle, Trash2 } from "lucide-preact";
 import { ensureRedisDatabases, redisDatabaseCount } from "../../state/explorer";
@@ -14,7 +15,6 @@ const MAX_VISIBLE_GRID_ROWS = 10;
 /** Run / Run all / database selector / History. No Format, no row cap: those are SQL only. */
 export function RedisToolbar({ editorTab, active }: { editorTab: EditorTab; active: boolean }) {
   const running = redisConsoleFor(editorTab.id).running.value;
-  const modifierLabel = navigator.platform.includes("Mac") ? "⌘" : "Ctrl+";
   const profile = findProfile(editorTab.profileId);
   useEffect(() => {
     if (active) void ensureRedisDatabases(editorTab.profileId);
@@ -25,15 +25,15 @@ export function RedisToolbar({ editorTab, active }: { editorTab: EditorTab; acti
   return (
     <div class="flex h-8 shrink-0 items-center gap-1 border-b border-line bg-bg-1 px-2" data-testid="redis-toolbar">
       <button class="btn" disabled={running} data-testid="redis-run" onClick={() => void runRedisAtCursor(editorTab)} title={`Run the current line (${modifierLabel}Enter)`}>
-        <Play size={14} class="text-green-400" /> Run
+        <Play size={14} class="text-success" /> Run
       </button>
       <button class="btn" disabled={running} data-testid="redis-run-all" onClick={() => void runRedisAll(editorTab)} title="Run every line that does not start with #">
-        <PlayCircle size={14} class="text-green-400" /> Run all
+        <PlayCircle size={14} class="text-success" /> Run all
       </button>
       <label class="ml-2 flex items-center gap-1 text-fg-muted">
         Database
         <select
-          data-testid="redis-database-selector" class="max-w-[200px] rounded border border-line bg-bg-0 px-1 py-0.5 text-fg" value={currentDatabase}
+          data-testid="redis-database-selector" class="max-w-[200px] rounded border border-control bg-field px-1 py-0.5 text-fg" value={currentDatabase}
           onChange={(changeEvent) => changeRedisConsoleDatabase(editorTab, changeEvent.currentTarget.value)}
         >
           {Array.from({ length: databaseCount }, (_unused, databaseIndex) => (
@@ -75,13 +75,13 @@ function ReplyBody({ entry }: { entry: RedisOutputEntry }) {
   const [showRawJson, setShowRawJson] = useState(false);
   if (entry.status === "running") return <div class="px-3 pb-2 text-fg-muted">Running…</div>;
   if (entry.error !== undefined) {
-    return <pre class="m-0 whitespace-pre-wrap px-3 pb-2 font-mono text-[12px] text-red-400" data-testid="redis-entry-error">{entry.error}</pre>;
+    return <pre class="m-0 whitespace-pre-wrap px-3 pb-2 font-mono text-[12px] text-danger" data-testid="redis-entry-error">{entry.error}</pre>;
   }
   const view = replyView(entry.reply ?? null, entry.command);
   switch (view.kind) {
     case "nil": return <pre class="m-0 px-3 pb-2 font-mono text-[12px] text-grid-null" data-testid="redis-entry-reply">(nil)</pre>;
     case "empty": return <pre class="m-0 px-3 pb-2 font-mono text-[12px] text-grid-null" data-testid="redis-entry-reply">{view.text}</pre>;
-    case "error": return <pre class="m-0 whitespace-pre-wrap px-3 pb-2 font-mono text-[12px] text-red-400" data-testid="redis-entry-error">{view.message}</pre>;
+    case "error": return <pre class="m-0 whitespace-pre-wrap px-3 pb-2 font-mono text-[12px] text-danger" data-testid="redis-entry-error">{view.message}</pre>;
     case "json": return <pre class="m-0 overflow-auto whitespace-pre px-3 pb-2 font-mono text-[12px] text-grid-text" data-testid="redis-entry-reply">{view.text}</pre>;
     case "grid": return <ReplyGrid columns={view.columns} rows={view.rows} />;
     case "text":
@@ -91,7 +91,7 @@ function ReplyBody({ entry }: { entry: RedisOutputEntry }) {
             {view.prettyJson !== undefined && !showRawJson ? view.prettyJson : view.text}
           </pre>
           {view.prettyJson !== undefined && (
-            <button class="mt-1 text-[11px] text-accent hover:underline" onClick={() => setShowRawJson(!showRawJson)}>
+            <button class="mt-1 text-[11px] text-link hover:underline" onClick={() => setShowRawJson(!showRawJson)}>
               {showRawJson ? "pretty" : "raw"}
             </button>
           )}

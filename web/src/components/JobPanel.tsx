@@ -12,20 +12,20 @@ function summaryOf(job: JobView): { text: string; tone: string } {
   if (job.state === "cancelled") {
     return {
       text: `Cancelled after ${seconds} s.${job.singleTransaction && job.kind === "restore" ? " The single transaction was rolled back: nothing was restored." : ""}`,
-      tone: "text-yellow-400",
+      tone: "text-warning",
     };
   }
   if (job.state === "failed") {
     return {
       text: `Failed after ${seconds} s${result.errors > 0 ? ` · ${result.errors} error${result.errors === 1 ? "" : "s"}` : ""}. ${result.message}${
         result.rolledBack ? " The single transaction was rolled back: nothing was restored." : ""}`,
-      tone: "text-red-400",
+      tone: "text-danger",
     };
   }
-  if (job.kind === "export-data") return { text: `Done in ${seconds} s · ${job.rowsDone.toLocaleString()} rows written.`, tone: "text-green-400" };
+  if (job.kind === "export-data") return { text: `Done in ${seconds} s · ${job.rowsDone.toLocaleString()} rows written.`, tone: "text-success" };
   return {
     text: `Done in ${seconds} s${result.errors > 0 ? ` · finished with ${result.errors} error${result.errors === 1 ? "" : "s"} (see the log)` : ""}.`,
-    tone: result.errors > 0 ? "text-yellow-400" : "text-green-400",
+    tone: result.errors > 0 ? "text-warning" : "text-success",
   };
 }
 
@@ -45,7 +45,7 @@ export function JobPanel() {
   const summary = summaryOf(job);
   return (
     <div
-      class="fixed bottom-4 right-4 z-40 flex w-[440px] max-w-[92vw] flex-col gap-2 rounded border border-line bg-bg-2 p-3 shadow-xl"
+      class="fixed bottom-4 right-4 z-40 flex w-[440px] max-w-[92vw] flex-col gap-2 popup p-3"
       data-testid="job-panel" data-job-state={job.state}
     >
       <div class="flex items-center gap-2">
@@ -55,11 +55,11 @@ export function JobPanel() {
         </button>
       </div>
       {job.warnings.map((warning) => (
-        <div class="rounded bg-yellow-500/15 px-2 py-1 text-yellow-300" data-testid="job-warning">{warning}</div>
+        <div class="rounded bg-warning/20 px-2 py-1 text-warning" data-testid="job-warning">{warning}</div>
       ))}
       <div class="h-2 overflow-hidden rounded bg-bg-0" data-testid="job-progress-bar">
         <div
-          class={`h-full ${job.state === "failed" ? "bg-red-500" : job.state === "cancelled" ? "bg-yellow-500" : "bg-accent"} ${
+          class={`h-full ${job.state === "failed" ? "bg-danger" : job.state === "cancelled" ? "bg-warning" : "bg-accent"} ${
             isRunning && percent === null ? "w-full animate-pulse" : ""}`}
           style={percent === null ? undefined : { width: `${percent}%` }}
           data-testid="job-progress-fill"
@@ -79,13 +79,13 @@ export function JobPanel() {
       {!isRunning && <div class={summary.tone} data-testid="job-summary">{summary.text}</div>}
       <div class="flex justify-end gap-2">
         {isRunning && (
-          <button class="btn !bg-bg-3" data-testid="job-cancel" disabled={job.cancelRequested} onClick={() => void cancelCurrentJob()}>
+          <button class="btn-secondary" data-testid="job-cancel" disabled={job.cancelRequested} onClick={() => void cancelCurrentJob()}>
             {job.cancelRequested ? "Cancelling…" : "Cancel"}
           </button>
         )}
         {!isRunning && job.kind === "restore" && job.refreshTarget && (
           <button
-            class="btn !bg-accent !text-white" data-testid="job-refresh-database"
+            class="btn-primary" data-testid="job-refresh-database"
             onClick={() => {
               const target = job.refreshTarget;
               if (target) void refreshNode({ key: "", depth: 0, type: "database", profileId: target.profileId, database: target.database, isDefault: false, expanded: false });

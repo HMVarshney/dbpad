@@ -95,7 +95,7 @@ function buildSubmission(formValues: FormValues, isEditing: boolean): ProfileSub
   return profileInput;
 }
 
-const INPUT_CLASS = "w-full rounded border border-line bg-bg-0 px-2 py-1 outline-none focus:border-accent disabled:opacity-60";
+const INPUT_CLASS = "w-full rounded border border-control bg-field px-2 py-1 outline-none focus:border-accent focus:ring-1 focus:ring-accent disabled:opacity-60";
 
 function Field({ label, children }: { label: string; children: ComponentChildren }) {
   return (
@@ -290,13 +290,13 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
             <div class="flex items-center gap-1.5">
               <button
                 type="button" aria-label="No colour" title="No colour"
-                class={`h-5 w-5 rounded-full border ${formValues.color === "" ? "border-white" : "border-line"} bg-bg-0`}
+                class={`h-5 w-5 rounded-full border ${formValues.color === "" ? "border-fg" : "border-line"} bg-bg-0`}
                 onClick={() => setValue("color", "")}
               ><X size={10} class="mx-auto text-fg-muted" /></button>
               {COLOR_SWATCHES.map((swatchColor) => (
                 <button
                   key={swatchColor} type="button" aria-label={`Colour ${swatchColor}`} data-color={swatchColor}
-                  class={`h-5 w-5 rounded-full border-2 ${formValues.color === swatchColor ? "border-white" : "border-transparent"}`}
+                  class={`h-5 w-5 rounded-full border-2 ${formValues.color === swatchColor ? "border-fg" : "border-transparent"}`}
                   style={{ backgroundColor: swatchColor }}
                   onClick={() => setValue("color", swatchColor)}
                 >
@@ -343,7 +343,7 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
             </label>
             {formValues.prod && (
               <span
-                class="inline-flex items-center gap-1 rounded bg-red-600/80 px-1.5 py-0.5 text-[11px] font-semibold text-white"
+                class="inline-flex items-center gap-1 rounded bg-dangerSolid px-1.5 py-0.5 text-[11px] font-semibold text-white"
                 data-testid="prod-warning"
               >
                 <AlertTriangle size={11} /> Production: commits need extra confirmation
@@ -354,7 +354,7 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
 
         {testResult && (
           <p
-            class={`mt-3 ${testResult.ok ? "text-green-400" : "text-red-400"}`}
+            class={`mt-3 ${testResult.ok ? "text-success" : "text-danger"}`}
             data-testid="test-result"
           >
             {testResult.ok
@@ -363,18 +363,18 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
           </p>
         )}
         {testResult?.ok && testResult.warning && (
-          <p class="mt-1 text-amber-400" data-testid="test-warning">{testResult.warning}</p>
+          <p class="mt-1 text-warning" data-testid="test-warning">{testResult.warning}</p>
         )}
-        {errorMessage && <p class="mt-3 text-red-400" data-testid="form-error">{errorMessage}</p>}
+        {errorMessage && <p class="mt-3 text-danger" data-testid="form-error">{errorMessage}</p>}
 
         <div class="mt-4 flex items-center justify-end gap-2">
-          <button type="button" class="btn" disabled={testing || saving} onClick={() => void runTest()}>
+          <button type="button" class="btn-secondary" disabled={testing || saving} onClick={() => void runTest()}>
             {testing ? "Testing…" : "Test connection"}
           </button>
           <span class="flex-1" />
-          <button type="button" class="btn" onClick={onClose}>{isReadOnlyView ? "Close" : "Cancel"}</button>
+          <button type="button" class="btn-secondary" onClick={onClose}>{isReadOnlyView ? "Close" : "Cancel"}</button>
           {!isReadOnlyView && (
-            <button type="submit" class="btn !bg-accent !text-white" disabled={saving}>Save</button>
+            <button type="submit" class="btn-primary" disabled={saving}>Save</button>
           )}
         </div>
       </form>

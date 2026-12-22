@@ -1,10 +1,10 @@
 const BADGE_STYLES: Record<string, { label: string; className: string }> = {
-  string: { label: "str", className: "bg-emerald-500/20 text-emerald-300" },
-  hash: { label: "hash", className: "bg-sky-500/20 text-sky-300" },
-  list: { label: "list", className: "bg-amber-500/20 text-amber-300" },
-  set: { label: "set", className: "bg-violet-500/20 text-violet-300" },
-  zset: { label: "zset", className: "bg-pink-500/20 text-pink-300" },
-  stream: { label: "strm", className: "bg-orange-500/20 text-orange-300" },
+  string: { label: "str", className: "bg-hue-green/20 text-hue-green" },
+  hash: { label: "hash", className: "bg-hue-blue/20 text-hue-blue" },
+  list: { label: "list", className: "bg-hue-amber/20 text-hue-amber" },
+  set: { label: "set", className: "bg-hue-purple/20 text-hue-purple" },
+  zset: { label: "zset", className: "bg-hue-pink/20 text-hue-pink" },
+  stream: { label: "strm", className: "bg-hue-orange/20 text-hue-orange" },
 };
 
 /** The small type tag in front of a key in the tree and in search results. */

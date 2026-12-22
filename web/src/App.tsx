@@ -61,7 +61,7 @@ export function App() {
       <Splitter orientation="vertical" onDrag={resizeSidebar} onDragEnd={persistSidebarWidth} />
       <main class="flex min-w-0 flex-1 flex-col">
         <TabBar />
-        {loadError && <div class="bg-red-950/50 px-3 py-1 text-red-400">Failed to load profiles: {loadError}</div>}
+        {loadError && <div class="bg-danger/15 px-3 py-1 text-danger">Failed to load profiles: {loadError}</div>}
         {profilesLoaded.value && editorTabs.value.map((editorTab) => (
           editorTab.kind === "table"
             ? <TablePane key={editorTab.id} editorTab={editorTab} active={editorTab.id === currentTab?.id} />
@@ -72,7 +72,7 @@ export function App() {
         {!currentTab && profilesLoaded.value && profiles.value.length === 0 && (
           <div class="flex flex-1 flex-col items-center justify-center gap-3 text-fg-muted">
             <span class="text-base">Add a connection to get started</span>
-            <button class="btn !bg-accent !px-3 !py-1.5 !text-white" onClick={openNewConnectionForm}>
+            <button class="btn-primary" onClick={openNewConnectionForm}>
               New connection
             </button>
           </div>

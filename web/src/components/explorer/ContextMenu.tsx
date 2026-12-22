@@ -21,6 +21,13 @@ export function showContextMenu(mouseEvent: MouseEvent, items: ContextMenuItem[]
   contextMenu.value = { x: mouseEvent.clientX, y: mouseEvent.clientY, items };
 }
 
+/** The same menu, opened below the toolbar button that was clicked. */
+export function showButtonMenu(mouseEvent: MouseEvent, items: ContextMenuItem[]): void {
+  const buttonBounds = (mouseEvent.currentTarget as HTMLElement).getBoundingClientRect();
+  showContextMenu(mouseEvent, items);
+  contextMenu.value = { x: buttonBounds.left, y: buttonBounds.bottom + 4, items };
+}
+
 export function closeContextMenu(): void {
   contextMenu.value = null;
 }
@@ -71,7 +78,7 @@ export function ContextMenu() {
       ref={menuRef}
       role="menu"
       data-testid="context-menu"
-      class="fixed z-50 min-w-[190px] rounded border border-line bg-bg-2 py-1 shadow-xl"
+      class="fixed z-50 min-w-[190px] popup py-1"
       style={{ left: position.x, top: position.y }}
       onContextMenu={(mouseEvent) => mouseEvent.preventDefault()}
     >
@@ -82,7 +89,7 @@ export function ContextMenu() {
             role="menuitem"
             disabled={item.disabled}
             title={item.title}
-            class="block w-full px-3 py-1 text-left hover:bg-accent hover:text-white disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-fg"
+            class="block w-full px-3 py-1 text-left hover:bg-selection disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-fg"
             onClick={() => { closeContextMenu(); item.onSelect(); }}
           >
             {item.label}

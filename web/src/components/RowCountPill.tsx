@@ -21,10 +21,10 @@ export function RowCountPill({ editorTab, resultTab }: { editorTab: EditorTab; r
 
   return (
     <div
-      class="absolute bottom-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-full border border-grid-line bg-grid-pill px-3 py-0.5 text-[12px] text-grid-text shadow-lg"
+      class="absolute bottom-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-full border border-grid-line bg-grid-pill px-3 py-0.5 text-[12px] text-grid-text shadow-popup"
       data-testid="row-count-pill"
     >
-      {isRunning && <Loader2 size={12} class="animate-spin text-accent" data-testid="row-count-spinner" />}
+      {isRunning && <Loader2 size={12} class="animate-spin text-link" data-testid="row-count-spinner" />}
       <span data-testid="row-count">{label}</span>
       <button
         class="flex h-4 w-4 items-center justify-center rounded text-grid-muted hover:text-fg" data-testid="row-count-menu"

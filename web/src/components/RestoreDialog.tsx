@@ -91,15 +91,15 @@ export function RestoreDialog({ profileId, database }: { profileId: string; data
     <Modal title="Restore from dump" onClose={() => { restoreDialog.value = null; }} wide>
       <div class="flex flex-col gap-3" data-testid="restore-dialog">
         {connectionBlockReason && (
-          <div class="rounded bg-red-950/50 px-2 py-1.5 text-red-300" data-testid="restore-blocked">{connectionBlockReason}</div>
+          <div class="rounded bg-danger/15 px-2 py-1.5 text-danger" data-testid="restore-blocked">{connectionBlockReason}</div>
         )}
         {!reviewing && (
           <>
             <Field label="Dump file">
               <div class="flex gap-2">
                 <input class={INPUT_CLASS} readOnly value={filePath} placeholder="No file chosen" data-testid="restore-file" />
-                <button class="btn !bg-bg-3" data-testid="restore-choose-file" onClick={() => void choose(false)}>Choose file…</button>
-                <button class="btn !bg-bg-3" data-testid="restore-choose-folder" onClick={() => void choose(true)}>Folder…</button>
+                <button class="btn-secondary" data-testid="restore-choose-file" onClick={() => void choose(false)}>Choose file…</button>
+                <button class="btn-secondary" data-testid="restore-choose-folder" onClick={() => void choose(true)}>Folder…</button>
               </div>
             </Field>
             {inspection && (
@@ -107,11 +107,11 @@ export function RestoreDialog({ profileId, database }: { profileId: string; data
                 Detected: <span class="text-fg">{FORMAT_LABELS[inspection.format]}</span> · {formatBytes(inspection.sizeBytes)}
               </div>
             )}
-            {fileError && <div class="text-red-400" data-testid="restore-file-error">{fileError}</div>}
+            {fileError && <div class="text-danger" data-testid="restore-file-error">{fileError}</div>}
             {runnerMissing && (
-              <div class="text-red-400" data-testid="restore-tool-missing">
+              <div class="text-danger" data-testid="restore-tool-missing">
                 {runnerName} was not found.{" "}
-                <button class="text-accent underline" onClick={() => { toolsDialog.value = true; }}>Set the Postgres tools folder</button>
+                <button class="text-link underline" onClick={() => { toolsDialog.value = true; }}>Set the Postgres tools folder</button>
               </div>
             )}
             <Field label="Target database">
@@ -133,7 +133,7 @@ export function RestoreDialog({ profileId, database }: { profileId: string; data
                 <label class="flex items-center gap-2">
                   Parallel jobs
                   <input
-                    type="number" min={1} max={16} class="w-16 rounded border border-line bg-bg-0 px-1 py-0.5" data-testid="restore-jobs"
+                    type="number" min={1} max={16} class="w-16 rounded border border-control bg-field px-1 py-0.5" data-testid="restore-jobs"
                     disabled={options.singleTransaction} value={effectiveOptions.jobs}
                     onInput={(inputEvent) => setOption("jobs", Math.max(1, Number(inputEvent.currentTarget.value) || 1))}
                   />
@@ -161,9 +161,9 @@ export function RestoreDialog({ profileId, database }: { profileId: string; data
             )}
           </>
         )}
-        {errorMessage && <div class="text-red-400" data-testid="restore-error">{errorMessage}</div>}
+        {errorMessage && <div class="text-danger" data-testid="restore-error">{errorMessage}</div>}
         <div class="flex justify-end gap-2">
-          <button class="btn" onClick={() => { if (reviewing) setReviewing(false); else restoreDialog.value = null; }}>{reviewing ? "Back" : "Cancel"}</button>
+          <button class="btn-secondary" onClick={() => { if (reviewing) setReviewing(false); else restoreDialog.value = null; }}>{reviewing ? "Back" : "Cancel"}</button>
           {!reviewing ? (
             <button class={PRIMARY_BUTTON_CLASS} data-testid="restore-review" disabled={blockReason !== null || inspection === null || runnerMissing} onClick={() => setReviewing(true)}>
               Review…

@@ -51,10 +51,10 @@ export function RedisAddDialog({ keyType, nextListIndex, onClose, onAdd }: Redis
             />
           </Field>
         )}
-        {problem && <p class="m-0 text-red-400" role="alert">{problem}</p>}
+        {problem && <p class="m-0 text-danger" role="alert">{problem}</p>}
         <div class="mt-1 flex justify-end gap-2">
-          <button type="button" class="btn" onClick={onClose}>Cancel</button>
-          <button type="submit" class="btn !bg-accent !px-3 !text-white" data-testid="redis-add-ok">Add</button>
+          <button type="button" class="btn-secondary" onClick={onClose}>Cancel</button>
+          <button type="submit" class="btn-primary" data-testid="redis-add-ok">Add</button>
         </div>
       </form>
     </Modal>

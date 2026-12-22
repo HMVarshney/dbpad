@@ -8,19 +8,19 @@ import type { ObjectKind } from "../../types";
 type IconComponent = ComponentType<{ size?: number; class?: string }>;
 
 const KIND_ICONS: Record<ObjectKind, { icon: IconComponent; color: string }> = {
-  table: { icon: Table2, color: "text-sky-400" },
-  partitioned_table: { icon: TableProperties, color: "text-sky-400" },
-  partition: { icon: Table2, color: "text-sky-300/70" },
-  view: { icon: Eye, color: "text-violet-400" },
-  materialized_view: { icon: Layers, color: "text-violet-400" },
-  foreign_table: { icon: Link, color: "text-teal-400" },
+  table: { icon: Table2, color: "text-hue-blue" },
+  partitioned_table: { icon: TableProperties, color: "text-hue-blue" },
+  partition: { icon: Table2, color: "text-hue-blue/70" },
+  view: { icon: Eye, color: "text-hue-purple" },
+  materialized_view: { icon: Layers, color: "text-hue-purple" },
+  foreign_table: { icon: Link, color: "text-hue-teal" },
   sequence: { icon: Hash, color: "text-fg-muted" },
-  function: { icon: SquareFunction, color: "text-amber-400" },
-  procedure: { icon: SquareTerminal, color: "text-amber-400" },
-  aggregate: { icon: Sigma, color: "text-amber-400" },
-  trigger_function: { icon: Zap, color: "text-amber-400" },
-  type: { icon: Braces, color: "text-emerald-400" },
-  dictionary: { icon: BookOpen, color: "text-orange-400" },
+  function: { icon: SquareFunction, color: "text-hue-amber" },
+  procedure: { icon: SquareTerminal, color: "text-hue-amber" },
+  aggregate: { icon: Sigma, color: "text-hue-amber" },
+  trigger_function: { icon: Zap, color: "text-hue-amber" },
+  type: { icon: Braces, color: "text-hue-green" },
+  dictionary: { icon: BookOpen, color: "text-hue-orange" },
 };
 
 export function KindIcon({ kind, size = 13 }: { kind: ObjectKind; size?: number }) {

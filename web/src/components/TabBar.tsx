@@ -31,6 +31,12 @@ function tabMenuItems(editorTab: EditorTab, startRename: () => void) {
   ];
 }
 
+/** The active tab is underlined; a coloured (e.g. prod) connection keeps its colour, faintly on inactive tabs too. */
+function tabUnderline(isActive: boolean, tabColor: string | undefined): string {
+  if (isActive) return tabColor ?? "rgb(var(--accent))";
+  return tabColor ? `color-mix(in srgb, ${tabColor} 35%, transparent)` : "transparent";
+}
+
 interface RenameDraft { tabId: string; draft: string; problem: string }
 
 export function TabBar() {
@@ -48,7 +54,7 @@ export function TabBar() {
   const tableLabels = tableTabLabels(tableIdentities(editorTabs.value), (profileId) => findProfile(profileId)?.name ?? profileId);
   return (
     <div
-      class="tab-strip flex h-8 shrink-0 items-end overflow-x-auto border-b border-line bg-bg-0"
+      class="tab-strip flex h-9 shrink-0 items-end overflow-x-auto border-b border-line bg-bg-0"
       onWheel={(wheelEvent) => {
         // a plain mouse wheel only scrolls vertically; turn it into sideways tab scrolling
         if (wheelEvent.deltaX !== 0) return;
@@ -70,10 +76,10 @@ export function TabBar() {
         return (
           <div
             key={editorTab.id}
-            class={`group flex h-full max-w-[280px] shrink-0 cursor-pointer items-center gap-1.5 border-r border-line px-3 ${
-              isActive ? "bg-bg-1" : "bg-bg-0 hover:bg-bg-2"
+            class={`group flex h-full max-w-[280px] shrink-0 cursor-pointer items-center gap-1.5 px-3 pt-[3px] ${
+              isActive ? "text-fg" : "text-fg-muted hover:bg-bg-3/60"
             }`}
-            style={{ borderTop: `2px solid ${tabColor ?? "transparent"}` }}
+            style={{ borderBottom: `3px solid ${tabUnderline(isActive, tabColor)}` }}
             title={tooltip}
             data-testid="tab"
             aria-selected={isActive}
@@ -92,7 +98,7 @@ export function TabBar() {
               <span class="relative flex items-center">
                 <input
                   ref={(input) => input?.focus()} data-testid="tab-rename-input"
-                  class="w-32 rounded border border-line bg-bg-0 px-1 text-fg" value={renaming.draft}
+                  class="w-32 rounded border border-control bg-field px-1 text-fg" value={renaming.draft}
                   onClick={(clickEvent) => clickEvent.stopPropagation()}
                   onInput={(inputEvent) => setRenaming({ tabId: editorTab.id, draft: inputEvent.currentTarget.value, problem: "" })}
                   onBlur={() => setRenaming(undefined)}
@@ -104,7 +110,7 @@ export function TabBar() {
                 />
                 {renaming.problem && (
                   <span
-                    class="absolute left-0 top-full z-50 mt-1 whitespace-nowrap rounded border border-red-500/60 bg-bg-2 px-2 py-0.5 text-red-400"
+                    class="absolute left-0 top-full z-50 mt-1 whitespace-nowrap rounded border border-danger/60 bg-bg-2 px-2 py-0.5 text-danger"
                     role="alert" data-testid="tab-rename-error"
                   >{renaming.problem}</span>
                 )}
@@ -126,7 +132,7 @@ export function TabBar() {
             )}
             {editorTab.pinned ? (
               <button
-                class="btn !p-0.5 text-accent" aria-label="Unpin tab" title="Unpin tab" data-testid="tab-unpin"
+                class="btn !p-0.5 text-link" aria-label="Unpin tab" title="Unpin tab" data-testid="tab-unpin"
                 onClick={(clickEvent) => { clickEvent.stopPropagation(); setTabPinned(editorTab.id, false); }}
               >
                 <Pin size={12} />

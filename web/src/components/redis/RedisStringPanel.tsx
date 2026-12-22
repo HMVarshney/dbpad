@@ -59,12 +59,12 @@ export function RedisStringPanel({ editorTab }: { editorTab: EditorTab }) {
         {editingText !== null && (
           <>
             <button class="btn" data-testid="redis-string-cancel" onClick={() => setEditingText(null)}>Cancel</button>
-            <button class="btn !bg-accent !text-white" data-testid="redis-string-done" onClick={finishEditing}>Done</button>
+            <button class="btn-primary" data-testid="redis-string-done" onClick={finishEditing}>Done</button>
           </>
         )}
       </div>
       {truncated && (
-        <div class="shrink-0 border-b border-yellow-600/60 bg-yellow-500/10 px-3 py-1 text-[12px] text-yellow-300" data-testid="redis-string-truncated">
+        <div class="shrink-0 border-b border-warning/50 bg-warning/10 px-3 py-1 text-[12px] text-warning" data-testid="redis-string-truncated">
           {`Showing the first ${formatBytes(REDIS_STRING_LIMIT_BYTES)} of ${formatBytes(length)}. This value is read-only here.`}
         </div>
       )}

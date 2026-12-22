@@ -17,12 +17,12 @@ import { RedisApplyDialog } from "./RedisApplyDialog";
 import { RedisStringPanel } from "./RedisStringPanel";
 
 const TYPE_BADGE_CLASS: Record<string, string> = {
-  string: "bg-emerald-500/20 text-emerald-300",
-  hash: "bg-sky-500/20 text-sky-300",
-  list: "bg-amber-500/20 text-amber-300",
-  set: "bg-violet-500/20 text-violet-300",
-  zset: "bg-pink-500/20 text-pink-300",
-  stream: "bg-orange-500/20 text-orange-300",
+  string: "bg-hue-green/20 text-hue-green",
+  hash: "bg-hue-blue/20 text-hue-blue",
+  list: "bg-hue-amber/20 text-hue-amber",
+  set: "bg-hue-purple/20 text-hue-purple",
+  zset: "bg-hue-pink/20 text-hue-pink",
+  stream: "bg-hue-orange/20 text-hue-orange",
 };
 
 export function typeBadgeClass(keyType: string): string {
@@ -77,7 +77,7 @@ function KeyHeader({ editorTab, detail }: { editorTab: EditorTab; detail: RedisK
               <input
                 ref={(inputElement) => inputElement?.focus()}
                 data-testid="redis-ttl-input" autoCapitalize="off" autoCorrect="off" spellcheck={false} autocomplete="off"
-                class="w-32 rounded border border-line bg-bg-0 px-1.5 py-0.5 font-mono text-[12px] outline-none focus:border-accent"
+                class="w-32 rounded border border-control bg-field px-1.5 py-0.5 font-mono text-[12px] outline-none focus:border-accent focus:ring-1 focus:ring-accent"
                 placeholder="90, 5m, no expiry" value={ttlText}
                 onInput={(inputEvent) => { setTtlText(inputEvent.currentTarget.value); setTtlProblem(""); }}
                 onKeyDown={(keyboardEvent) => {
@@ -85,10 +85,10 @@ function KeyHeader({ editorTab, detail }: { editorTab: EditorTab; detail: RedisK
                   if (keyboardEvent.key === "Escape") { keyboardEvent.stopPropagation(); setEditingTtl(false); setTtlProblem(""); }
                 }}
               />
-              <button class="btn !p-0.5" aria-label="Set TTL" data-testid="redis-ttl-ok" onClick={commitTtl}><Check size={13} class="text-green-400" /></button>
+              <button class="btn !p-0.5" aria-label="Set TTL" data-testid="redis-ttl-ok" onClick={commitTtl}><Check size={13} class="text-success" /></button>
               <button class="btn !p-0.5" aria-label="Cancel" onClick={() => { setEditingTtl(false); setTtlProblem(""); }}><X size={13} /></button>
               {ttlProblem && (
-                <span class="absolute left-0 top-full z-50 mt-1 whitespace-nowrap rounded border border-red-500/60 bg-bg-2 px-2 py-0.5 text-red-400" role="alert">{ttlProblem}</span>
+                <span class="absolute left-0 top-full z-50 mt-1 whitespace-nowrap rounded border border-danger/60 bg-bg-2 px-2 py-0.5 text-danger" role="alert">{ttlProblem}</span>
               )}
             </span>
           ) : (
@@ -114,7 +114,7 @@ function KeyHeader({ editorTab, detail }: { editorTab: EditorTab; detail: RedisK
         class="btn" data-testid="redis-key-refresh" disabled={isLoading} title="Reload the key"
         onClick={() => void refreshRedisKeyTab(editorTab)}
       >
-        <RefreshCw size={13} class={isLoading ? "animate-spin text-accent" : "text-green-400"} /> Refresh
+        <RefreshCw size={13} class={isLoading ? "animate-spin text-link" : "text-success"} /> Refresh
       </button>
     </div>
   );
@@ -145,11 +145,11 @@ function GridToolbar(
           <button
             class="grid-tool" data-testid="redis-add" aria-label="Add" disabled={!canAdd}
             title={canAdd ? "Add an element" : `Elements cannot be added to a ${keyType}`} onClick={onAdd}
-          ><Plus size={15} class="text-green-400" /></button>
+          ><Plus size={15} class="text-success" /></button>
           <button
             class="grid-tool" data-testid="redis-remove" aria-label="Remove selected" disabled={!canRemove || !selection}
             title={canRemove ? "Remove the selected rows" : "A list has no remove by position in dbpad"} onClick={removeSelectedRows}
-          ><Minus size={15} class="text-red-400" /></button>
+          ><Minus size={15} class="text-danger" /></button>
           <button
             class="grid-tool" data-testid="redis-revert" aria-label="Revert" title="Revert all pending changes"
             onClick={() => revertRedisKeyEdits(editorTab)}
@@ -161,7 +161,7 @@ function GridToolbar(
         <span class="relative flex items-center">
           <input
             data-testid="redis-filter" autoCapitalize="off" autoCorrect="off" spellcheck={false} autocomplete="off"
-            class="w-56 rounded border border-line bg-bg-0 py-0.5 pl-2 pr-6 text-[12px] outline-none focus:border-accent"
+            class="w-56 rounded border border-control bg-field py-0.5 pl-2 pr-6 text-[12px] outline-none focus:border-accent focus:ring-1 focus:ring-accent"
             placeholder={keyType === "hash" ? "Filter fields (MATCH)" : "Filter members (MATCH)"} value={filterText}
             onInput={(inputEvent) => setFilterText(inputEvent.currentTarget.value)}
             onKeyDown={(keyboardEvent) => { if (keyboardEvent.key === "Enter") void filterRedisKeyTab(editorTab, filterText); }}
@@ -186,13 +186,13 @@ function RedisRowCountPill({ editorTab, resultTab }: { editorTab: EditorTab; res
   const loadingMore = state.loadingMore.value;
   return (
     <div
-      class="absolute bottom-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full border border-grid-line bg-grid-pill px-3 py-0.5 text-[12px] text-grid-text shadow-lg"
+      class="absolute bottom-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full border border-grid-line bg-grid-pill px-3 py-0.5 text-[12px] text-grid-text shadow-popup"
       data-testid="row-count-pill"
     >
       <span data-testid="row-count">{`${rowCount.toLocaleString("en-US")} ${rowCount === 1 ? "row" : "rows"}${hasMore ? " loaded" : ""}`}</span>
       {hasMore && (
         <button
-          class="rounded px-1 text-accent hover:underline disabled:opacity-60" data-testid="redis-load-more" disabled={loadingMore}
+          class="rounded px-1 text-link hover:underline disabled:opacity-60" data-testid="redis-load-more" disabled={loadingMore}
           onClick={() => void loadMoreRedisValue(editorTab)}
         >{loadingMore ? "Loading…" : "Load more"}</button>
       )}
@@ -237,7 +237,7 @@ function KeyGrid({ editorTab, resultTab, keyType }: { editorTab: EditorTab; resu
           />
           <RedisRowCountPill editorTab={editorTab} resultTab={resultTab} />
         </div>
-        <div class="w-1 shrink-0 cursor-col-resize bg-grid-line hover:bg-accent" onPointerDown={startViewerResize} />
+        <div class="relative z-10 w-px shrink-0 cursor-col-resize bg-grid-line before:absolute before:-left-1 before:-right-1 before:inset-y-0 hover:bg-accent" onPointerDown={startViewerResize} />
         <div class="shrink-0 overflow-hidden bg-grid-bg" style={{ width: viewerWidth }}>
           <ValueViewer
             hasSelection={activeCell !== null} cellValue={selectedValue}
@@ -261,22 +261,22 @@ function PendingBar({ editorTab }: { editorTab: EditorTab }) {
   const state = redisKeyStateFor(editorTab.id);
   const pendingCount = redisKeyPendingCountReactive(editorTab);
   const editError = state.editError.value;
-  if (pendingCount === 0) return editError ? <div class="shrink-0 border-t border-line bg-red-950/40 px-3 py-1 font-mono text-[12px] text-red-400" data-testid="redis-edit-error">{editError}</div> : null;
+  if (pendingCount === 0) return editError ? <div class="shrink-0 border-t border-line bg-danger/15 px-3 py-1 font-mono text-[12px] text-danger" data-testid="redis-edit-error">{editError}</div> : null;
   const busy = state.editBusy.value;
   return (
     <div class="shrink-0 border-t border-line bg-bg-2" data-testid="redis-pending-bar">
       <div class="flex h-7 items-center gap-2 px-3">
-        <span class="font-medium text-amber-300" data-testid="redis-pending-count">{`${pendingCount} change${pendingCount === 1 ? "" : "s"}`}</span>
+        <span class="font-medium text-warning" data-testid="redis-pending-count">{`${pendingCount} change${pendingCount === 1 ? "" : "s"}`}</span>
         <span class="text-fg-muted">·</span>
         <button class="btn !py-0" data-testid="redis-preview" disabled={busy} onClick={() => { state.editError.value = ""; redisApplyDialogTabId.value = editorTab.id; }}>Preview</button>
         <span class="text-fg-muted">·</span>
-        <button class="btn !py-0 font-medium text-green-400" data-testid="redis-apply" disabled={busy} onClick={() => void submitRedisKeyEdits(editorTab)}>Apply</button>
+        <button class="btn !py-0 font-medium text-success" data-testid="redis-apply" disabled={busy} onClick={() => void submitRedisKeyEdits(editorTab)}>Apply</button>
         <span class="text-fg-muted">·</span>
         <button class="btn !py-0" data-testid="redis-revert-all" disabled={busy} onClick={() => revertRedisKeyEdits(editorTab)}>Revert all</button>
         {busy && <span class="text-fg-muted">Applying…</span>}
       </div>
       {editError && (
-        <div class="whitespace-pre-wrap border-t border-line bg-red-950/40 px-3 py-1 font-mono text-[12px] text-red-400" data-testid="redis-edit-error">{editError}</div>
+        <div class="whitespace-pre-wrap border-t border-line bg-danger/15 px-3 py-1 font-mono text-[12px] text-danger" data-testid="redis-edit-error">{editError}</div>
       )}
     </div>
   );
@@ -297,7 +297,7 @@ export function RedisKeyPane({ editorTab, active }: { editorTab: EditorTab; acti
       <KeyHeader editorTab={editorTab} detail={detail} />
       {status === "idle" && (
         <div class="flex flex-1 items-center justify-center">
-          <button class="btn !bg-accent !px-4 !py-1.5 !text-white" data-testid="redis-key-load" onClick={() => void loadRedisKeyTab(editorTab)}>Load</button>
+          <button class="btn-primary" data-testid="redis-key-load" onClick={() => void loadRedisKeyTab(editorTab)}>Load</button>
         </div>
       )}
       {status === "loading" && detail === null && <div class="flex flex-1 items-center justify-center text-fg-muted">Loading…</div>}
@@ -308,7 +308,7 @@ export function RedisKeyPane({ editorTab, active }: { editorTab: EditorTab; acti
         </div>
       )}
       {status === "error" && (
-        <div class="m-3 whitespace-pre-wrap rounded border border-red-500/40 bg-red-950/40 px-3 py-2 font-mono text-[12px] text-red-400" data-testid="redis-key-error">
+        <div class="m-3 whitespace-pre-wrap rounded border border-danger/60 bg-danger/15 px-3 py-2 font-mono text-[12px] text-danger" data-testid="redis-key-error">
           {state.error.value}
         </div>
       )}

@@ -18,7 +18,7 @@ export function TablePane({ editorTab, active }: { editorTab: EditorTab; active:
     <div class="min-h-0 flex-1 flex-col" style={{ display: active ? "flex" : "none" }} data-testid="table-pane">
       {tabRuntime.transactionNotice.value && (
         <div
-          class="flex shrink-0 items-center gap-2 border-b border-yellow-600 bg-yellow-500/20 px-3 py-1.5 font-medium text-yellow-300"
+          class="flex shrink-0 items-center gap-2 border-b border-warning/50 bg-warning/20 px-3 py-1.5 font-medium text-warning"
           data-testid="transaction-banner"
         >
           <span class="flex-1">Edits applied inside your open transaction — run COMMIT to keep them or ROLLBACK to discard.</span>
@@ -35,7 +35,7 @@ export function TablePane({ editorTab, active }: { editorTab: EditorTab; active:
           <TableBars editorTab={editorTab} />
           <div class="flex flex-1 items-center justify-center">
             <button
-              class="btn !bg-accent !px-4 !py-1.5 !text-white"
+              class="btn-primary"
               data-testid="table-load"
               disabled={loadClicked || tabRuntime.runningQueryId.value !== null}
               onClick={() => { setLoadClicked(true); void runTableTab(editorTab); }}

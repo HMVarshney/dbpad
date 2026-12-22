@@ -1,3 +1,4 @@
+import { modifierLabel } from "../platform";
 import { ArrowUp, Ban, Download, Minus, Plus, Undo2 } from "lucide-preact";
 import { emptyPendingEdits, pendingChangeCount, withNewRow, withRowsDeleted } from "../state/edits";
 import { openExportData } from "../state/exportData";
@@ -23,20 +24,19 @@ export function EditButtons({ editorTab, resultTab, selection, disabled }: EditT
     const { firstRow, lastRow } = selection.rectangle;
     resultTab.pending.value = withRowsDeleted(resultTab.pending.peek(), resultTab.rowCount.peek(), firstRow, lastRow);
   };
-  const modifierLabel = navigator.platform.includes("Mac") ? "⌘" : "Ctrl+";
   return (
     <>
       <button
         class="grid-tool" data-testid="add-row" aria-label="Add row" title="Add row" disabled={isDisabled}
         onClick={() => { resultTab.pending.value = withNewRow(resultTab.pending.peek()); }}
       >
-        <Plus size={15} class="text-green-400" />
+        <Plus size={15} class="text-success" />
       </button>
       <button
         class="grid-tool" data-testid="delete-rows" aria-label="Delete rows" title="Delete selected rows"
         disabled={isDisabled || !selection} onClick={deleteSelectedRows}
       >
-        <Minus size={15} class="text-red-400" />
+        <Minus size={15} class="text-danger" />
       </button>
       <span class="mx-1 h-4 border-l border-grid-line" />
       <button
@@ -50,7 +50,7 @@ export function EditButtons({ editorTab, resultTab, selection, disabled }: EditT
         class="grid-tool" data-testid="submit-changes" aria-label="Submit" title="Submit pending changes"
         disabled={isDisabled || !hasPendingChanges} onClick={() => submitPendingChanges(editorTab, resultTab)}
       >
-        <ArrowUp size={15} class="text-green-400" />
+        <ArrowUp size={15} class="text-success" />
       </button>
       <button
         class="grid-tool" data-testid="set-null" aria-label="Set NULL"
@@ -60,7 +60,7 @@ export function EditButtons({ editorTab, resultTab, selection, disabled }: EditT
       >
         <Ban size={14} />
       </button>
-      {resultTab.editHint.value && <span class="ml-2 text-amber-300" data-testid="edit-hint">{resultTab.editHint.value}</span>}
+      {resultTab.editHint.value && <span class="ml-2 text-warning" data-testid="edit-hint">{resultTab.editHint.value}</span>}
     </>
   );
 }

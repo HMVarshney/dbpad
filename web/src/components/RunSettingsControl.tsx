@@ -7,7 +7,7 @@ import { RUN_REPORT_VIEW, runtimeFor, type EditorTab } from "../state/store";
 const PARALLEL_LIMIT_OPTIONS = Array.from(
   { length: MAX_PARALLEL_LIMIT - MIN_PARALLEL_LIMIT + 1 }, (_unused, offset) => MIN_PARALLEL_LIMIT + offset,
 );
-const SELECT_CLASS = "rounded border border-line bg-bg-0 px-1 py-0.5 text-fg disabled:opacity-40";
+const SELECT_CLASS = "rounded border border-control bg-field px-1 py-0.5 text-fg disabled:opacity-40";
 
 /** The ▾ beside "Run all": how batches run, and the last run's report. */
 export function RunSettingsControl({ editorTab }: { editorTab: EditorTab }) {
@@ -58,7 +58,7 @@ function RunSettingsPopover({ editorTab, onClose }: { editorTab: EditorTab; onCl
 
   return (
     <div
-      class="absolute left-0 top-full z-50 mt-1 flex w-72 flex-col gap-2 rounded border border-line bg-bg-1 p-2 shadow-lg"
+      class="absolute left-0 top-full z-50 mt-1 flex w-72 flex-col gap-2 popup p-2"
       data-testid="run-settings"
     >
       <label class="flex items-center justify-between gap-2 text-fg-muted">

@@ -84,10 +84,10 @@ export function ExportDataDialog({ source }: { source: ExportDataSource }) {
             <input class={INPUT_CLASS} data-testid="export-table-name" placeholder="exported" spellcheck={false} value={tableName} onInput={(inputEvent) => setTableName(inputEvent.currentTarget.value)} />
           </Field>
         )}
-        {errorMessage && <div class="text-red-400" data-testid="export-data-error">{errorMessage}</div>}
-        {savedMessage && <div class="text-green-400" data-testid="export-data-saved">{savedMessage}</div>}
+        {errorMessage && <div class="text-danger" data-testid="export-data-error">{errorMessage}</div>}
+        {savedMessage && <div class="text-success" data-testid="export-data-saved">{savedMessage}</div>}
         <div class="flex justify-end gap-2">
-          <button class="btn" onClick={() => { exportDataDialog.value = null; }}>{savedMessage ? "Close" : "Cancel"}</button>
+          <button class="btn-secondary" onClick={() => { exportDataDialog.value = null; }}>{savedMessage ? "Close" : "Cancel"}</button>
           <button class={PRIMARY_BUTTON_CLASS} data-testid="export-data-start" disabled={busy} onClick={() => void start()}>Choose file and export…</button>
         </div>
       </div>

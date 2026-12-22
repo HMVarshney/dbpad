@@ -37,7 +37,7 @@ export function EditorPane({ editorTab, active }: { editorTab: EditorTab; active
       {profileKind === "redis" ? <RedisToolbar editorTab={editorTab} active={active} /> : <Toolbar editorTab={editorTab} active={active} />}
       {runtimeFor(editorTab.id).transactionNotice.value && (
         <div
-          class="flex shrink-0 items-center gap-2 border-b border-yellow-600 bg-yellow-500/20 px-3 py-1.5 font-medium text-yellow-300"
+          class="flex shrink-0 items-center gap-2 border-b border-warning/50 bg-warning/20 px-3 py-1.5 font-medium text-warning"
           data-testid="transaction-banner"
         >
           <span class="flex-1">

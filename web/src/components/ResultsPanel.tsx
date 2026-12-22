@@ -60,7 +60,7 @@ export function ResultsPanel({ editorTab }: { editorTab: EditorTab }) {
     <div class="flex h-full flex-col">
       <div
         ref={resultStripRef}
-        class="tab-strip flex h-7 shrink-0 items-end overflow-x-auto border-b border-line bg-bg-0"
+        class="tab-strip flex h-8 shrink-0 items-end overflow-x-auto border-b border-line bg-bg-0"
         onWheel={(wheelEvent) => { if (wheelEvent.deltaX === 0) wheelEvent.currentTarget.scrollLeft += wheelEvent.deltaY; }}
       >
         {report && <RunReportStripEntry editorTab={editorTab} report={report} isActive={isReportShown} />}
@@ -70,18 +70,18 @@ export function ResultsPanel({ editorTab }: { editorTab: EditorTab }) {
           return (
             <div
               key={resultTab.id}
-              class={`flex h-full max-w-[220px] shrink-0 cursor-pointer items-center gap-1 border-r border-line px-2 ${
-                isActive ? "bg-bg-1" : "hover:bg-bg-2"
+              class={`flex h-full max-w-[220px] shrink-0 cursor-pointer items-center gap-1 border-b-[3px] px-2 pt-[3px] ${
+                isActive ? "border-accent" : "border-transparent text-fg-muted hover:bg-bg-3/60"
               }`}
               data-result-active={isActive ? "true" : undefined}
               onClick={() => { tabRuntime.userPickedView = true; tabRuntime.activeResultId.value = resultTab.id; }}
             >
               <span class={`h-1.5 w-1.5 rounded-full ${
-                state === "running" ? "animate-pulse bg-yellow-400" : state === "done" ? "bg-green-500" : "bg-red-500"
+                state === "running" ? "animate-pulse bg-warning" : state === "done" ? "bg-success" : "bg-danger"
               }`} />
               <span class="truncate font-mono text-[11px]">{titleOf(resultTab, index)}</span>
               <button
-                class={`btn !p-0.5 ${resultTab.pinned.value ? "text-accent" : "opacity-50"}`}
+                class={`btn !p-0.5 ${resultTab.pinned.value ? "text-link" : "opacity-50"}`}
                 title={resultTab.pinned.value ? "Unpin" : "Pin (never dropped when old results are trimmed)"}
                 onClick={(clickEvent) => { clickEvent.stopPropagation(); resultTab.pinned.value = !resultTab.pinned.value; }}
               >
@@ -117,8 +117,8 @@ function RunReportStripEntry({ editorTab, report, isActive }: { editorTab: Edito
   const needsAttention = tabRuntime.runReportAttention.value && !isActive;
   return (
     <div
-      class={`flex h-full shrink-0 cursor-pointer items-center gap-1 border-r border-line px-2 ${
-        isActive ? "bg-bg-1" : needsAttention ? "bg-amber-500/25" : "hover:bg-bg-2"
+      class={`flex h-full shrink-0 cursor-pointer items-center gap-1 border-b-[3px] px-2 pt-[3px] ${
+        isActive ? "border-accent" : needsAttention ? "border-transparent bg-warning/20" : "border-transparent text-fg-muted hover:bg-bg-3/60"
       }`}
       data-testid="run-report-tab" data-result-active={isActive ? "true" : undefined}
       data-attention={needsAttention ? "true" : undefined}
@@ -129,10 +129,10 @@ function RunReportStripEntry({ editorTab, report, isActive }: { editorTab: Edito
       }}
     >
       <span class={`h-1.5 w-1.5 rounded-full ${
-        !report.finished ? "animate-pulse bg-yellow-400" : totals.succeeded === totals.total ? "bg-green-500" : "bg-red-500"
+        !report.finished ? "animate-pulse bg-warning" : totals.succeeded === totals.total ? "bg-success" : "bg-danger"
       }`} />
       <span class="font-mono text-[11px]">Run {finishedCount(totals)}/{totals.total}</span>
-      {totals.failed > 0 && <span class="text-[11px] text-red-400">{totals.failed} failed</span>}
+      {totals.failed > 0 && <span class="text-[11px] text-danger">{totals.failed} failed</span>}
       <button
         class="btn !p-0.5 opacity-50 hover:opacity-100" title="Close run report" data-testid="run-report-close"
         onClick={(clickEvent) => {
@@ -277,12 +277,12 @@ export function ResultView({ editorTab, resultTab, tableMode = false }: { editor
       {tableMode && <TableToolbar editorTab={editorTab} resultTab={resultTab} selection={selection} />}
       {tableMode && <TableBars editorTab={editorTab} />}
       {errorEvent?.sessionReset && (
-        <div class="flex items-center gap-2 border-b border-yellow-600 bg-yellow-500/20 px-3 py-2 font-medium text-yellow-300">
+        <div class="flex items-center gap-2 border-b border-warning/50 bg-warning/20 px-3 py-2 font-medium text-warning">
           <AlertTriangle size={16} /> {SESSION_RESET_MESSAGE}
         </div>
       )}
       {errorEvent && !errorEvent.cancelled && (
-        <div class="border-b border-line bg-red-950/40 px-3 py-2 font-mono text-[12px] text-red-400">
+        <div class="border-b border-line bg-danger/15 px-3 py-2 font-mono text-[12px] text-danger">
           {errorEvent.readOnlyBlocked && <div class="mb-1 font-sans font-semibold">Blocked: this profile is read-only.</div>}
           <pre class="m-0 whitespace-pre-wrap">{errorEvent.message}</pre>
         </div>
@@ -322,18 +322,18 @@ export function ResultView({ editorTab, resultTab, tableMode = false }: { editor
               selectionMenuItems={(menuRectangle) => gridMenuItemsFor(editorTab, resultTab, menuRectangle)}
             />
           ) : !errorEvent && !isRunning && summary ? (
-            <div class="p-3 text-green-400">
+            <div class="p-3 text-success">
               {summary.rowsAffected > 0 ? `OK — ${summary.rowsAffected.toLocaleString()} rows affected` : "OK"} · {elapsedText}
             </div>
           ) : null}
           {hasGrid && planText === null && <RowCountPill editorTab={editorTab} resultTab={resultTab} />}
           {hasGrid && planText === null && (
-            <div class="pointer-events-none absolute bottom-3 right-4 z-20 flex items-center gap-3 rounded-full border border-grid-line bg-grid-pill px-3 py-0.5 text-[11px] text-grid-muted shadow-lg empty:hidden">
+            <div class="pointer-events-none absolute bottom-3 right-4 z-20 flex items-center gap-3 rounded-full border border-grid-line bg-grid-pill px-3 py-0.5 text-[11px] text-grid-muted shadow-popup empty:hidden">
               {editTarget && !editTarget.editable && !isRunning && !errorEvent && (
                 <span data-testid="readonly-reason">{readOnlyLabel(editTarget.reason)}</span>
               )}
-              {sortedFilteredLabel && <span class="text-accent" data-testid="sorted-filtered">{sortedFilteredLabel}</span>}
-              {summary?.truncated && <span class="text-yellow-400">first {resultTab.rowCap.toLocaleString()} rows (row cap)</span>}
+              {sortedFilteredLabel && <span class="text-link" data-testid="sorted-filtered">{sortedFilteredLabel}</span>}
+              {summary?.truncated && <span class="text-warning">first {resultTab.rowCap.toLocaleString()} rows (row cap)</span>}
               {selection && selectedRows * selectedColumns > 1 && (
                 <span data-testid="selection-size">
                   {selectedRows.toLocaleString()} rows × {selectedColumns.toLocaleString()} cols selected
@@ -345,7 +345,7 @@ export function ResultView({ editorTab, resultTab, tableMode = false }: { editor
         </div>
         {hasGrid && planText === null && (
           <>
-            <div class="w-1 shrink-0 cursor-col-resize bg-grid-line hover:bg-accent" onPointerDown={startViewerResize} />
+            <div class="relative z-10 w-px shrink-0 cursor-col-resize bg-grid-line before:absolute before:-left-1 before:-right-1 before:inset-y-0 hover:bg-accent" onPointerDown={startViewerResize} />
             <div class="shrink-0 overflow-hidden bg-grid-bg" style={{ width: viewerWidth }}>
               <ValueViewer
                 hasSelection={activeCell !== null}

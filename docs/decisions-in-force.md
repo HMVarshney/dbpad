@@ -3,6 +3,8 @@
 ## Stack
 - Go backend (`pgx`, `clickhouse-go` v2), Wails v2 on the system webview, CodeMirror 6, TanStack virtual grid, SQLite local state, Keychain for passwords. (2026-12-19)
 
+- One design system on macOS and Linux, modelled on JetBrains Int UI (light and dark), with dbpad's own accent, logo, icons and components; colours only in `web/src/theme.css`. (2026-12-23)
+
 ## Scope
 - v1 is Postgres, ClickHouse and Redis; SQL completion is name-based, no parser-based intelligence; Kafka/AutoMQ and S3 come later as new source kinds. (2026-12-19)
 - ClickHouse 25.8 is the only supported ClickHouse version. (2026-12-19)

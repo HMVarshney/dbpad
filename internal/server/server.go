@@ -75,6 +75,8 @@ type Config struct {
 	Settings SettingsStore
 	// Dialogs are the native open/save dialogs (main.go passes the Wails ones).
 	Dialogs FileDialogs
+	// SetWindowTheme colours the native title bar; nil = nothing to colour (tests).
+	SetWindowTheme func(theme WindowTheme)
 	// Jobs runs restore/export/result-export in the background; New creates
 	// one when nil. main.go passes its own to cancel jobs on quit.
 	Jobs *jobs.Registry
@@ -101,6 +103,7 @@ func New(config Config) http.Handler {
 	mux.HandleFunc("GET /api/tools", apiServer.handleTools)
 	mux.HandleFunc("GET /api/settings", apiServer.handleGetSettings)
 	mux.HandleFunc("PUT /api/settings", apiServer.handlePutSettings)
+	mux.HandleFunc("PUT /api/window/theme", apiServer.handleWindowTheme)
 	mux.HandleFunc("POST /api/dialog/open", apiServer.handleDialogOpen)
 	mux.HandleFunc("POST /api/dialog/save", apiServer.handleDialogSave)
 	mux.HandleFunc("POST /api/dump/inspect", apiServer.handleDumpInspect)

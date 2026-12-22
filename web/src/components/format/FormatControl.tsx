@@ -1,3 +1,4 @@
+import { formatShortcutLabel } from "../../platform";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { ChevronDown, WandSparkles } from "lucide-preact";
 import {
@@ -11,8 +12,6 @@ import type { IndentSetting, KeywordCaseSetting } from "./formatSql";
 export function FormatControl({ editorTab }: { editorTab: EditorTab }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
-  const isMac = navigator.platform.includes("Mac");
-  const shortcutLabel = isMac ? "⌥⌘L" : "Ctrl+Alt+L";
   const settings = formatSettings.value;
   const notice = formatNotices.value[editorTab.id];
   const supported = dialectOfTab(editorTab) !== undefined;
@@ -35,10 +34,10 @@ export function FormatControl({ editorTab }: { editorTab: EditorTab }) {
     <div ref={containerRef} class="relative flex items-center">
       <button
         class="btn !rounded-r-none" disabled={!supported} data-testid="format-button"
-        title={`Reformat SQL (${shortcutLabel})`}
+        title={`Reformat SQL (${formatShortcutLabel})`}
         onClick={() => void reformatTab(editorTab)}
       >
-        <WandSparkles size={14} /> Format
+        <WandSparkles size={14} /> <span class="toolbar-label">Format</span>
       </button>
       <button
         class="btn !rounded-l-none !px-1" aria-label="Format settings" data-testid="format-settings-button"
@@ -48,14 +47,14 @@ export function FormatControl({ editorTab }: { editorTab: EditorTab }) {
       </button>
       {settingsOpen && (
         <div
-          class="absolute left-0 top-full z-50 mt-1 flex w-56 flex-col gap-2 rounded border border-line bg-bg-1 p-2 shadow-lg"
+          class="absolute left-0 top-full z-50 mt-1 flex w-56 flex-col gap-2 popup p-2"
           data-testid="format-settings"
         >
           <label class="flex items-center justify-between gap-2 text-fg-muted">
             Keyword case
             <select
               data-testid="format-keyword-case"
-              class="rounded border border-line bg-bg-0 px-1 py-0.5 text-fg" value={settings.keywordCase}
+              class="rounded border border-control bg-field px-1 py-0.5 text-fg" value={settings.keywordCase}
               onChange={(changeEvent) => updateFormatSettings({ keywordCase: changeEvent.currentTarget.value as KeywordCaseSetting })}
             >
               {KEYWORD_CASE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
@@ -65,7 +64,7 @@ export function FormatControl({ editorTab }: { editorTab: EditorTab }) {
             Indent
             <select
               data-testid="format-indent"
-              class="rounded border border-line bg-bg-0 px-1 py-0.5 text-fg" value={settings.indent}
+              class="rounded border border-control bg-field px-1 py-0.5 text-fg" value={settings.indent}
               onChange={(changeEvent) => updateFormatSettings({ indent: changeEvent.currentTarget.value as IndentSetting })}
             >
               {INDENT_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
@@ -75,7 +74,7 @@ export function FormatControl({ editorTab }: { editorTab: EditorTab }) {
             Lines between statements
             <input
               data-testid="format-lines" type="number" min={0} max={3}
-              class="w-12 rounded border border-line bg-bg-0 px-1 py-0.5 text-fg" value={settings.linesBetweenStatements}
+              class="w-12 rounded border border-control bg-field px-1 py-0.5 text-fg" value={settings.linesBetweenStatements}
               onChange={(changeEvent) => {
                 const blankLines = Math.floor(Number(changeEvent.currentTarget.value));
                 if (blankLines >= 0 && blankLines <= 3) updateFormatSettings({ linesBetweenStatements: blankLines });
@@ -85,7 +84,7 @@ export function FormatControl({ editorTab }: { editorTab: EditorTab }) {
         </div>
       )}
       {notice && (
-        <span class="ml-2 max-w-[360px] truncate text-amber-300" role="status" title={notice} data-testid="format-notice">
+        <span class="ml-2 max-w-[360px] truncate text-warning" role="status" title={notice} data-testid="format-notice">
           {notice}
         </span>
       )}

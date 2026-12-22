@@ -6,7 +6,6 @@ import { bracketMatching, indentOnInput } from "@codemirror/language";
 import { PostgreSQL, StandardSQL, sql } from "@codemirror/lang-sql";
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
-import { oneDark } from "@codemirror/theme-one-dark";
 import type { Kind } from "../types";
 import { registerEditorView, unregisterEditorView } from "../state/editorRegistry";
 import { updateTabSql, type EditorTab } from "../state/store";
@@ -14,6 +13,7 @@ import { cancelRunning, runAll, runAtCursor } from "../state/runner";
 import { runRedisAll, runRedisAtCursor } from "../state/redisConsole";
 import { consoleTextChanged } from "../state/consoles";
 import { runHighlightField } from "./editorHighlight";
+import { editorTheme } from "./editorTheme";
 
 const PERSIST_DEBOUNCE_MS = 300;
 const dialectCompartment = new Compartment();
@@ -51,19 +51,7 @@ export function Editor({ editorTab, profileKind, active }: EditorProps) {
           autocompletion(),
           highlightActiveLine(),
           highlightSelectionMatches(),
-          oneDark,
-          EditorView.theme({
-            "&": { backgroundColor: "#1c1e22" },
-            ".cm-gutters": { backgroundColor: "#1c1e22", borderRight: "1px solid #33373d" },
-            ".cm-activeLine": { backgroundColor: "#ffffff08" },
-            // Set in the theme: CodeMirror's base theme would otherwise win over index.css.
-            ".cm-scroller": {
-              fontFamily: '"JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace',
-              fontSize: "13px",
-              lineHeight: "1.6",
-              fontVariantLigatures: "none",
-            },
-          }),
+          editorTheme,
           dialectCompartment.of(dialectFor(profileKind)),
           runHighlightField,
           Prec.highest(

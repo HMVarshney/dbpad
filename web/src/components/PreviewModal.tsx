@@ -36,7 +36,7 @@ export function PreviewModal({ editorTab, resultTab, requireTableName, onClose }
     <Modal title={requireTableName ? "Commit changes to PRODUCTION" : "Preview SQL"} onClose={onClose} wide>
       <div data-testid="preview-modal">
         <pre
-          class="m-0 max-h-72 overflow-auto rounded border border-line bg-bg-0 p-2 font-mono text-[12px] text-fg"
+          class="m-0 max-h-72 overflow-auto rounded border border-control bg-field p-2 font-mono text-[12px] text-fg"
           data-testid="preview-statements"
         >
           {statements === null ? "Loading…" : statements.length === 0 ? "(no statements)" : statements.join(";\n") + ";"}
@@ -45,7 +45,7 @@ export function PreviewModal({ editorTab, resultTab, requireTableName, onClose }
           <label class="mt-3 flex flex-col gap-1 text-fg-muted">
             <span>Type <b class="font-mono text-fg">{tableName}</b> to enable Commit</span>
             <input autoCapitalize="off" autoCorrect="off" spellcheck={false}
-              class="rounded border border-line bg-bg-0 px-2 py-1 font-mono text-fg outline-none focus:border-accent"
+              class="rounded border border-control bg-field px-2 py-1 font-mono text-fg outline-none focus:border-accent focus:ring-1 focus:ring-accent"
               data-testid="confirm-table-name"
               autocomplete="off"
               value={typedTableName}
@@ -53,11 +53,11 @@ export function PreviewModal({ editorTab, resultTab, requireTableName, onClose }
             />
           </label>
         )}
-        {editError && <div class="mt-2 whitespace-pre-wrap text-red-400" data-testid="modal-edit-error">{editError}</div>}
+        {editError && <div class="mt-2 whitespace-pre-wrap text-danger" data-testid="modal-edit-error">{editError}</div>}
         <div class="mt-3 flex justify-end gap-2">
           <button class="btn border border-line" data-testid="preview-cancel" onClick={onClose}>Cancel</button>
           <button
-            class="btn !bg-accent/80 hover:!bg-accent disabled:!bg-bg-3"
+            class="btn-primary"
             data-testid="preview-commit"
             disabled={!canCommit}
             onClick={() => void commit()}

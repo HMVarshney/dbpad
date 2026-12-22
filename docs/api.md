@@ -392,6 +392,10 @@ on `PATH`; each program's `--version` is read and the folder with all three prog
 `GET /api/settings` → `{ postgresBinDir }`; `PUT /api/settings { postgresBinDir }` saves it (`""` clears; 400 when the
 folder does not exist).
 
+### `PUT /api/window/theme`
+
+Body `{"theme": "light"}` or `"dark"`: colours the native title bar to match the page. `204`; any other value is `400`.
+
 ### `POST /api/dialog/open`, `POST /api/dialog/save`
 
 `{ title, filters?: [{ name, pattern: "*.sql;*.dump" }], directory? }` / `{ title, defaultName, filters? }` → `{ path: string | null }`

@@ -17,7 +17,7 @@ export function ExplorerHeader() {
   const canRefresh = profile !== undefined;
   return (
     <button
-      class="btn !p-0.5" disabled={!canRefresh} data-testid="explorer-refresh"
+      class="btn !p-1" disabled={!canRefresh} data-testid="explorer-refresh"
       title={profile ? `Refresh ${profile.name} (${profile.kind === "redis" ? "databases and expanded keys" : "table list, search index"})` : "Refresh"} aria-label="Refresh connection"
       onClick={() => { if (profile) void refreshConnection(profile.id); }}
     >
@@ -44,7 +44,7 @@ function ConsolesPanel({ onSetPassword }: { onSetPassword: (profile: Profile) =>
       >
         {isOpen ? <ChevronDown size={12} class="text-fg-muted" /> : <ChevronRight size={12} class="text-fg-muted" />}
         <SquareTerminal size={13} class="text-fg-muted" />
-        <span class="text-[11px] font-semibold uppercase tracking-wide text-fg-muted">Consoles</span>
+        <span class="font-semibold">Consoles</span>
         {isOpen && totalConsoles > 0 && <span class="text-[11px] text-fg-muted/70">{totalConsoles}</span>}
       </button>
       {isOpen && (
