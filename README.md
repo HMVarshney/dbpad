@@ -6,7 +6,7 @@ A light, native macOS client for **Postgres**, **ClickHouse** and **Redis**, bui
 
 - **Platform:** macOS 13 or later, Apple Silicon and Intel. There are no Windows or Linux builds.
 - **Databases:** Postgres, ClickHouse 25.8 (other versions may work but are not supported) and single-server Redis.
-- **Status:** early (0.x). It works against production databases every day, but expect rough edges.
+- **Status:** early (1.0.x). It works against production databases every day, but expect rough edges.
 
 ## Features
 
