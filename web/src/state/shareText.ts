@@ -1,14 +1,11 @@
 import type { CellValue } from "../types";
 
-/** A column with more distinct texts than this is mostly unique: sharing would cost time and save nothing. */
+/** Above this a column is mostly unique, so sharing saves nothing. */
 export const MAX_SHARED_TEXTS_PER_COLUMN = 1000;
 
-/**
- * JSON.parse makes a new string for every cell, so a status or city column holds the same text once per row.
- * The returned function makes equal texts of a column point at one string. Use one per result stream.
- */
+/** Makes equal texts of a column share one string; use one per result stream. */
 export function createTextSharer(): (row: CellValue[]) => void {
-  // null = the column turned out to be mostly unique
+  // null = mostly unique, skipped
   const textsByColumn: (Map<string, string> | null)[] = [];
   return (row) => {
     for (let columnIndex = 0; columnIndex < row.length; columnIndex++) {

@@ -165,7 +165,7 @@ export function tableTabTooltip(profileName: string, database: string, table: Pi
 /** How many unpinned result tabs a console keeps; older ones are dropped when a new run adds one. */
 export const MAX_KEPT_RESULT_TABS = 10;
 
-/** How many cells those results may hold together (100,000 rows x 20 columns, very roughly 70 MB). */
+/** Cells those results may hold together (100,000 rows x 20 columns). */
 export const MAX_KEPT_RESULT_CELLS = 2_000_000;
 
 export interface ResultTabSummary {
@@ -178,11 +178,7 @@ export interface ResultTabSummary {
   cells: number;
 }
 
-/**
- * The oldest unpinned, finished result tabs to drop so that at most `limit` unpinned ones remain, holding at most
- * `cellLimit` cells together. Never `keepId`; the latest result before it is not dropped for its size alone, so
- * running a small statement after a big one does not take the big result away.
- */
+/** Oldest droppable results beyond either limit; never `keepId`, nor the one before it for size alone. */
 export function resultTabsToDrop(
   results: readonly ResultTabSummary[], keepId: string, limit: number = MAX_KEPT_RESULT_TABS, cellLimit: number = MAX_KEPT_RESULT_CELLS,
 ): string[] {
