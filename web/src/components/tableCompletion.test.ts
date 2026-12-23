@@ -15,6 +15,9 @@ describe("completionTarget", () => {
       expect(completionTarget(`${text}x`)?.expectsTable, text).toBe(false);
     }
   });
+  it("completes a table name that starts with a digit", () => {
+    expect(completionTarget("select * from 2024_or")).toEqual({ qualifier: "", prefix: "2024_or", expectsTable: true });
+  });
   it("stays out of quoted names, numbers and three-part names", () => {
     for (const text of ['from "or', "from `or", "limit 10", "from a.b.c"]) expect(completionTarget(text), text).toBeUndefined();
   });

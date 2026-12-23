@@ -30,8 +30,9 @@ export function completionTarget(textBefore: string): CompletionTarget | undefin
   if (!typed) return undefined;
   const [typedText, qualifier = "", prefix] = typed;
   const leading = textBefore.slice(0, textBefore.length - typedText.length);
-  if (/["'`.]$/.test(leading) || /^\d/.test(prefix)) return undefined;
-  return { qualifier, prefix, expectsTable: TABLE_POSITION.test(leading) };
+  const expectsTable = TABLE_POSITION.test(leading);
+  if (/["'`.]$/.test(leading) || (/^\d/.test(prefix) && !expectsTable)) return undefined;
+  return { qualifier, prefix, expectsTable };
 }
 
 /** Quotes a name only when the server would misread it bare. */

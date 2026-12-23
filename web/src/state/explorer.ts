@@ -1,7 +1,7 @@
 import { computed, effect, signal } from "@preact/signals";
 import {
   ApiError, applyRedisEdit, describeObject, fetchDatabases, fetchDefinition, fetchObjects, fetchRedisDatabases, fetchRedisKeys,
-  fetchSchemas, refreshIndex, refreshListing,
+  fetchSchemas, refreshIndex, refreshListing, searchObjects,
 } from "../api";
 import {
   connectionKey, consolesRootKey, databaseKey, flattenConsoles, flattenExplorer, groupIdForKind, groupKey, GLOBAL_FUNCTIONS_GROUP_ID,
@@ -138,11 +138,25 @@ export async function cachedSchemaNames(profileId: string, database: string): Pr
   return state?.status === "loaded" ? state.value.schemas.map((schema) => schema.name) : [];
 }
 
-/** Objects of one schema (ClickHouse: database, `schema` ""); empty when they could not be read. */
-export async function cachedObjects(profileId: string, database: string, schema: string): Promise<SchemaObject[]> {
+/** Objects of one schema (ClickHouse: database, `schema` ""); a listing cut at its limit is searched for `prefix` instead. */
+export async function objectsForCompletion(
+  profileId: string, database: string, schema: string, prefix: string, isStale: () => boolean,
+): Promise<{ objects: SchemaObject[]; complete: boolean }> {
   await ensureObjects(profileId, database, schema);
   const state = entries.peek().get(objectsDataKey(profileId, database, schema))?.state as Loadable<ObjectsResult> | undefined;
-  return state?.status === "loaded" ? state.value.schemas.flatMap((node) => (node.global ? [] : node.objects)) : [];
+  if (state?.status !== "loaded") return { objects: [], complete: false };
+  if (state.value.truncated && prefix) {
+    const scope = schema ? undefined : { all: false, names: [database] };
+    const search = () => searchObjects(profileId, `${schema || database}.${prefix}`, database, scope, new AbortController().signal).catch(() => undefined);
+    let found = await search();
+    // the first search of a ClickHouse database builds its name index
+    for (let attempt = 0; attempt < 10 && found?.indexState === "building" && found.results.length === 0 && !isStale(); attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      found = await search();
+    }
+    return { objects: found?.results.filter((hit) => hit.schema === (schema || database)) ?? [], complete: false };
+  }
+  return { objects: state.value.schemas.flatMap((node) => (node.global ? [] : node.objects)), complete: !state.value.truncated };
 }
 
 // ---------- Redis data (databases with key counts; the keys of an expanded database, page by page) ----------
