@@ -1,5 +1,5 @@
 import type { Completion } from "@codemirror/autocomplete";
-import type { ObjectKind, SchemaObject } from "../types";
+import type { DescribedColumn, ObjectKind, SchemaObject } from "../types";
 import { quoteIdentifier, type SqlDialect } from "./columnFilters";
 
 export interface CompletionTarget {
@@ -15,7 +15,7 @@ const TABLE_POSITION = /\b(?:from|join|into|update|table|truncate|describe|optim
 const COMPLETED_KINDS: ReadonlySet<ObjectKind> = new Set<ObjectKind>([
   "table", "partitioned_table", "view", "materialized_view", "foreign_table", "dictionary",
 ]);
-const RESERVED_WORDS: ReadonlySet<string> = new Set((
+export const RESERVED_WORDS: ReadonlySet<string> = new Set((
   "all analyse analyze and any array as asc asymmetric authorization between binary both case cast check collate collation column "
   + "concurrently constraint create cross current_catalog current_date current_role current_schema current_time current_timestamp "
   + "current_user default deferrable desc distinct do else end except false fetch for foreign freeze from full grant group having "
@@ -50,6 +50,20 @@ export function tableOptions(objects: readonly SchemaObject[], dialect: SqlDiale
     type: "class",
     boost,
   }));
+}
+
+/** `writtenTable` is put before the name, for a column that several tables of the statement have. */
+export function columnOptions(columns: readonly DescribedColumn[], dialect: SqlDialect, boost: number, writtenTable?: (column: string) => string | undefined): Completion[] {
+  return columns.map((column) => {
+    const table = writtenTable?.(column.name);
+    return {
+      label: column.name,
+      apply: (table ? `${nameInSql(table, dialect)}.` : "") + nameInSql(column.name, dialect),
+      detail: table ? `${column.type} · ${table}` : column.type,
+      type: "property",
+      boost,
+    };
+  });
 }
 
 export function schemaOptions(names: readonly string[], dialect: SqlDialect, boost: number): Completion[] {
