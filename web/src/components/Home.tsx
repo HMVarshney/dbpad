@@ -14,7 +14,7 @@ const SHORTCUTS = [
   { keys: `${modifierLabel}Enter`, label: "Run statement" },
 ];
 
-/** Shown while no tab is open: every connection as a card that opens a console. */
+/** Shown while no tab is open. */
 export function Home() {
   const isEmpty = profiles.value.length === 0;
   return (

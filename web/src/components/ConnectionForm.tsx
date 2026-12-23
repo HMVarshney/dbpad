@@ -196,7 +196,7 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
         data-testid="connection-form"
         onSubmit={(submitEvent) => { submitEvent.preventDefault(); void save(); }}
       >
-        {/* only the fields scroll, so Test and Save stay reachable in a small window */}
+        {/* only the fields scroll, so Save stays reachable */}
         <fieldset disabled={isReadOnlyView || saving} class={`-mx-1 flex min-w-0 flex-col gap-4 overflow-y-auto px-1 pb-1 ${testing || testResult || errorMessage ? "max-h-[calc(100vh-310px)]" : "max-h-[calc(100vh-190px)]"}`}>
           <div class="grid grid-cols-3 gap-2.5" role="radiogroup" aria-label="Database">
             {ENGINE_KINDS.map((kind) => {
@@ -226,7 +226,7 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
                     const input = inputEvent.currentTarget;
                     const applied = applyConnectionUrl(input.value);
                     setUrlProblem(applied || input.value === "" ? "" : "That is not a postgres:// or redis:// URL.");
-                    // the URL can hold a password, so it never stays on screen
+                    // the URL can hold a password
                     if (applied) input.value = "";
                   }}
                 />

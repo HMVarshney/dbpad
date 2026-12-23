@@ -57,7 +57,6 @@ function DatabaseSelector({ editorTab, active }: { editorTab: EditorTab; active:
   );
 }
 
-/** Where this console runs, with prod and read-only spelled out next to the Run button's row. */
 function ConnectionChip({ editorTab }: { editorTab: EditorTab }) {
   const profile = findProfile(editorTab.profileId);
   if (!profile) return null;

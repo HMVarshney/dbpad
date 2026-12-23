@@ -1,4 +1,3 @@
-/** The dbpad mark: result rows bending into a "d", in the icon's mint to violet. */
 export function LogoMark({ size }: { size: number }) {
   return (
     <svg width={size} height={size} viewBox="14 18 90 84" fill="none" aria-hidden="true" class="shrink-0">

@@ -31,7 +31,7 @@ function tabMenuItems(editorTab: EditorTab, startRename: () => void) {
   ];
 }
 
-/** The icon carries the connection's colour (red for prod) on every tab, so a prod tab is recognisable at a glance. */
+/** Connection colour on every tab, so prod stays red. */
 function tabIconColor(isActive: boolean, tabColor: string | undefined): string {
   return tabColor ?? (isActive ? "rgb(var(--link))" : "rgb(var(--fg-muted))");
 }

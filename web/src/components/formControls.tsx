@@ -40,7 +40,7 @@ export function SummaryTable({ lines, testId }: { lines: { label: string; value:
   );
 }
 
-/** One choice out of a few, as a segmented bar of native radio buttons. */
+/** Segmented bar of native radio buttons. */
 export function ChoiceBar<Value extends string>(props: {
   label: string; name: string; value: Value; options: readonly { value: Value; label: string; danger?: boolean }[];
   onChange: (value: Value) => void; hint?: string;
@@ -64,7 +64,7 @@ export function ChoiceBar<Value extends string>(props: {
   );
 }
 
-/** An on/off setting: a native checkbox drawn as a switch, with a line on what it does. */
+/** Native checkbox drawn as a switch. */
 export function SwitchRow(props: { name: string; label: string; hint: string; checked: boolean; onChange: (checked: boolean) => void }) {
   return (
     <label class="flex cursor-pointer items-center justify-between gap-3">

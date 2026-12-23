@@ -1,8 +1,4 @@
-/*
- * dbpad colours as "R G B" triples, so Tailwind can add opacity. Accent, mint and violet come from the logo.
- * This is the only file with colour values: components use the names from tailwind.config.js.
- * --canvas is also the native title bar colour: keep it equal to titleBarColour in cmd/dbpad/main.go.
- */
+/* The only file with colour values ("R G B" triples). Keep --canvas equal to titleBarColour in cmd/dbpad/main.go. */
 :root {
   color-scheme: dark;
   --canvas: 15 16 19; --bg-0: 23 24 28; --bg-1: 23 24 28; --bg-2: 32 33 39; --bg-3: 44 46 54; --panel: 28 29 34;

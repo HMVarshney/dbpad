@@ -184,7 +184,7 @@ func run() error {
 	return app.Run()
 }
 
-// titleBarColour equals --canvas in web/src/theme.css, so the title bar and the page read as one surface.
+// titleBarColour equals --canvas in web/src/theme.css.
 func titleBarColour(theme server.WindowTheme) application.RGBA {
 	if theme == server.WindowThemeLight {
 		return application.NewRGB(236, 237, 243)

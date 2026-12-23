@@ -10,7 +10,7 @@ export const ENGINES = {
 
 export const engineLabel = (kind: Profile["kind"]): string => ENGINES[kind].label;
 
-/** Which engine a connection is, plus the connection's own colour (red for prod) as a corner dot. */
+/** Engine icon with the connection's colour as a corner dot. */
 export function EngineTile({ profile, size = 18 }: { profile: Profile; size?: number }) {
   const { icon: Icon, label, tone } = ENGINES[profile.kind];
   const color = profileColor(profile);
