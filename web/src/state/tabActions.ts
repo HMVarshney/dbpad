@@ -3,7 +3,8 @@ import { confirmDialog } from "./dialogs";
 import { finishConsoleOnClose, saveConsoleDatabase } from "./consoles";
 import { countPendingChanges } from "./edits";
 import { redisKeyPendingCount } from "./redisKeyTab";
-import { openConnectionTab } from "./explorer";
+import { openConnectionTab, selectedProfile } from "./explorer";
+import { openNewConnectionForm } from "./profiles";
 import { cancelRunning } from "./runner";
 import { activeTab, editorTabs, findProfile, removeTab, runtimeFor, setTabDatabase, type EditorTab } from "./store";
 
@@ -72,7 +73,9 @@ export async function closeAllTabs(): Promise<void> {
 export function openTabForCurrentProfile(): void {
   const currentTab = activeTab();
   const profile = currentTab ? findProfile(currentTab.profileId) : undefined;
-  if (profile) void openConnectionTab(profile);
+  const target = profile ?? selectedProfile.value;
+  if (target) void openConnectionTab(target);
+  else openNewConnectionForm();
 }
 
 /**

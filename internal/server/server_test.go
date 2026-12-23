@@ -178,6 +178,12 @@ func TestPasswordEndpoint(t *testing.T) {
 	if !strings.Contains(response.Body.String(), `"hasPassword":true`) || strings.Contains(response.Body.String(), "hunter2") {
 		t.Errorf("profiles: %s", response.Body.String())
 	}
+	if response := send(handler, "GET", "/api/profiles/p1/password", "", nil); response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"hunter2"`) || response.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("get: %d %s", response.Code, response.Body.String())
+	}
+	if response := send(handler, "GET", "/api/profiles/nope/password", "", nil); response.Code != http.StatusNotFound {
+		t.Errorf("get unknown profile: %d", response.Code)
+	}
 	if response := send(handler, "PUT", "/api/profiles/p1/password", `{"password":""}`, nil); response.Code != http.StatusNoContent {
 		t.Errorf("delete: %d", response.Code)
 	}

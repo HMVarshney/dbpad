@@ -53,6 +53,37 @@ func (apiServer *server) handleSetPassword(w http.ResponseWriter, r *http.Reques
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// handleGetPassword returns the stored password; only an explicit show or copy asks for it.
+func (apiServer *server) handleGetPassword(w http.ResponseWriter, r *http.Request) {
+	profileID := r.PathValue("id")
+	if _, found := apiServer.config.ProfileByID(profileID); !found {
+		writeError(w, http.StatusNotFound, "unknown profile: "+profileID)
+		return
+	}
+	password, err := apiServer.config.Passwords.Password(profileID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "keychain: "+err.Error())
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]string{"password": password})
+}
+
+// handleSetClipboard copies natively: the web view refuses a copy that follows a Keychain prompt.
+func (apiServer *server) handleSetClipboard(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Text string `json:"text"`
+	}
+	if !decodeBody(w, r, &request) {
+		return
+	}
+	if apiServer.config.SetClipboard == nil || !apiServer.config.SetClipboard(request.Text) {
+		writeError(w, http.StatusServiceUnavailable, "the clipboard is not available")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // profileRequest is the body of create, update and test: the profile settings
 // plus an optional password. A nil Password means "not provided".
 type profileRequest struct {

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "preact/hooks";
-import { ChevronDown, ChevronRight, Copy, Eye, FileText, KeyRound, Lock, Pencil, RefreshCw, Trash2 } from "lucide-preact";
+import { ChevronDown, ChevronRight, Copy, Eye, FileText, KeyRound, Lock, Pencil, RefreshCw, SquareTerminal, Trash2 } from "lucide-preact";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   collapseRow, expandRow, explorerRows, loadMoreRedisKeys, openConnectionTab, openConsoleFromList, openDatabasePicker, openObjectInNewTab,
@@ -71,6 +71,10 @@ function ConnectionRowContent(
       {profile.readOnly && <Lock size={11} class="shrink-0 text-fg-muted" aria-label="read-only" />}
       <span class="ml-auto flex shrink-0 items-center">
         <span class="hidden items-center group-hover:flex">
+          <button
+            class="btn !p-0.5" title="New query" aria-label={`New query on ${profile.name}`}
+            onClick={(clickEvent) => stop(clickEvent, () => { void openConnectionTab(profile); })}
+          ><SquareTerminal size={12} /></button>
           {isShared ? (
             <button
               class="btn !p-0.5" title="View" aria-label={`View ${profile.name}`}

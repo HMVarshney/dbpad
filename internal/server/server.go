@@ -75,6 +75,8 @@ type Config struct {
 	Settings SettingsStore
 	// Dialogs are the native open/save dialogs (main.go passes the Wails ones).
 	Dialogs FileDialogs
+	// SetClipboard puts text on the system clipboard; nil = no window (tests).
+	SetClipboard func(text string) bool
 	// SetWindowTheme colours the native title bar and checks the mode in View > Theme; nil = no window (tests).
 	SetWindowTheme func(theme WindowTheme, mode ThemeMode)
 	// Jobs runs restore/export/result-export in the background; New creates
@@ -119,6 +121,8 @@ func New(config Config) http.Handler {
 	mux.HandleFunc("PUT /api/profiles/{id}", apiServer.handleUpdateProfile)
 	mux.HandleFunc("DELETE /api/profiles/{id}", apiServer.handleDeleteProfile)
 	mux.HandleFunc("PUT /api/profiles/{id}/password", apiServer.handleSetPassword)
+	mux.HandleFunc("GET /api/profiles/{id}/password", apiServer.handleGetPassword)
+	mux.HandleFunc("POST /api/clipboard", apiServer.handleSetClipboard)
 	mux.HandleFunc("POST /api/statements", apiServer.handleStatements)
 	mux.HandleFunc("POST /api/query", apiServer.handleQuery)
 	mux.HandleFunc("POST /api/query/cancel", apiServer.handleCancel)

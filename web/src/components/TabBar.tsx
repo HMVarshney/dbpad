@@ -1,9 +1,10 @@
 import { useEffect, useState } from "preact/hooks";
 import { renameConsoleTab } from "../state/consoles";
-import { KeyRound, Pin, SquareTerminal, Table2, X } from "lucide-preact";
+import { KeyRound, Pin, Plus, SquareTerminal, Table2, X } from "lucide-preact";
 import { activeTabId, editorTabs, findProfile, profileColor, selectTab, setTabPinned, type EditorTab } from "../state/store";
 import { tableTabLabels, tableTabTooltip } from "../state/tabModel";
-import { closeAllTabs, closeOtherTabs, closeTab } from "../state/tabActions";
+import { modifierLabel } from "../platform";
+import { closeAllTabs, closeOtherTabs, closeTab, openTabForCurrentProfile } from "../state/tabActions";
 import { showContextMenu } from "./explorer/ContextMenu";
 
 function tableIdentities(tabs: readonly EditorTab[]) {
@@ -147,6 +148,10 @@ export function TabBar() {
           </div>
         );
       })}
+      <button
+        class="btn sticky right-0 shrink-0 bg-canvas" data-testid="new-query" onClick={openTabForCurrentProfile}
+        title={`New query on the current connection (${modifierLabel}T)`}
+      ><Plus size={14} /> New query</button>
     </div>
   );
 }

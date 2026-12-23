@@ -1,6 +1,7 @@
 import { computed, effect, signal } from "@preact/signals";
 import {
-  ApiError, applyRedisEdit, describeObject, fetchDatabases, fetchDefinition, fetchObjects, fetchRedisDatabases, fetchRedisKeys,
+  ApiError, applyRedisEdit, describeObject, fetchDatabases, fetchDefinition, fetchObjects, fetchProfilePassword, fetchRedisDatabases,
+  fetchRedisKeys, setClipboard,
   fetchSchemas, refreshIndex, refreshListing, searchObjects,
 } from "../api";
 import {
@@ -19,6 +20,7 @@ import type {
   SchemaObject, SchemasResult, SearchHit,
 } from "../types";
 import { editorViewFor } from "./editorRegistry";
+import { buildConnectionUrl } from "../components/connectionUrl";
 import { alertDialog, confirmDialog, typedConfirmDialog } from "./dialogs";
 import { forgetSearch, rerunSearch, setSearchDatabase } from "./explorerSearch";
 import { forgetForeignKeys } from "./foreignKeys";
@@ -788,6 +790,18 @@ export async function showDefinition(target: ExplorerObjectTarget): Promise<void
       title: "Could not load definition",
       message: requestError instanceof Error ? requestError.message : String(requestError),
     });
+  }
+}
+
+/** Copies the connection's URL; the password is read from the Keychain only when it is asked for. */
+export async function copyConnectionUrl(profile: Profile, withPassword: boolean): Promise<boolean> {
+  try {
+    const url = buildConnectionUrl(profile, withPassword ? await fetchProfilePassword(profile.id) : "");
+    await setClipboard(url).catch(() => copyText(url));
+    return true;
+  } catch (requestError) {
+    await alertDialog({ title: "Could not copy the URL", message: requestError instanceof Error ? requestError.message : String(requestError) });
+    return false;
   }
 }
 
