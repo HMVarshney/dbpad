@@ -10,6 +10,7 @@ import { ToolsDialog } from "./components/ToolsDialog";
 import { ActivityDialog } from "./components/ActivityDialog";
 import { activityDialog, exportDataDialog, exportDumpDialog, restoreDialog, toolsDialog } from "./state/dumpDialogs";
 import { HistoryPanel } from "./components/HistoryPanel";
+import { Home } from "./components/Home";
 import { Sidebar } from "./components/Sidebar";
 import { Splitter } from "./components/Splitter";
 import { focusExplorerSearch } from "./components/explorer/SearchPanel";
@@ -20,9 +21,9 @@ import { initializeConsoles } from "./state/consoles";
 import { TablePane } from "./components/TablePane";
 import { RedisKeyPane } from "./components/redis/RedisKeyPane";
 import {
-  activeTab, editorTabs, historyOpen, profiles, profilesLoaded,
+  activeTab, editorTabs, historyOpen, profilesLoaded,
 } from "./state/store";
-import { connectionForm, openNewConnectionForm, reloadProfiles } from "./state/profiles";
+import { connectionForm, reloadProfiles } from "./state/profiles";
 import { closeTab, openTabForCurrentProfile } from "./state/tabActions";
 
 export function App() {
@@ -56,7 +57,7 @@ export function App() {
 
   const currentTab = activeTab();
   return (
-    <div class="flex h-full">
+    <div class="flex h-full bg-canvas pb-2 pr-2">
       <Sidebar />
       <Splitter orientation="vertical" onDrag={resizeSidebar} onDragEnd={persistSidebarWidth} />
       <main class="flex min-w-0 flex-1 flex-col">
@@ -69,17 +70,7 @@ export function App() {
               ? <RedisKeyPane key={editorTab.id} editorTab={editorTab} active={editorTab.id === currentTab?.id} />
               : <EditorPane key={editorTab.id} editorTab={editorTab} active={editorTab.id === currentTab?.id} />
         ))}
-        {!currentTab && profilesLoaded.value && profiles.value.length === 0 && (
-          <div class="flex flex-1 flex-col items-center justify-center gap-3 text-fg-muted">
-            <span class="text-base">Add a connection to get started</span>
-            <button class="btn-primary" onClick={openNewConnectionForm}>
-              New connection
-            </button>
-          </div>
-        )}
-        {!currentTab && profiles.value.length > 0 && (
-          <div class="flex flex-1 items-center justify-center text-fg-muted">Click a connection (or double-click a table) to open an editor.</div>
-        )}
+        {!currentTab && profilesLoaded.value && <Home />}
       </main>
       {historyOpen.value && currentTab && <HistoryPanel profileId={currentTab.profileId} />}
       {activityDialog.value && <ActivityDialog key={activityDialog.value.profileId} profileId={activityDialog.value.profileId} />}

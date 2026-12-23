@@ -24,6 +24,7 @@ import { Grid, type GridForeignKeyNavigation, type GridSelection } from "./Grid"
 import { selectedColumnCount, selectedRowCount } from "./gridSelection";
 import { nextSortKeys } from "./sqlWrap";
 import { hasColumnTerm, splitWhereTerms } from "./whereTerms";
+import { modifierLabel } from "../platform";
 import { ValueViewer } from "./ValueViewer";
 
 const SESSION_RESET_MESSAGE =
@@ -54,13 +55,16 @@ export function ResultsPanel({ editorTab }: { editorTab: EditorTab }) {
   }, [activeResult?.id, resultTabs.length, isReportShown]);
 
   if (resultTabs.length === 0 && report === null) {
-    return <div class="flex h-full items-center justify-center text-fg-muted">Run a statement to see results.</div>;
+    return <div class="flex h-full flex-col items-center justify-center gap-2 text-fg-muted">
+      <span>Results land here.</span>
+      <span class="flex items-center gap-2 text-[12px]"><kbd class="rounded border border-control bg-field px-1.5 py-0.5 font-sans text-[11px] text-fg">{modifierLabel}Enter</kbd> runs the statement at the cursor</span>
+    </div>;
   }
   return (
     <div class="flex h-full flex-col">
       <div
         ref={resultStripRef}
-        class="tab-strip flex h-8 shrink-0 items-end overflow-x-auto border-b border-line bg-bg-0"
+        class="tab-strip flex h-9 shrink-0 items-center gap-1 overflow-x-auto bg-panel px-1.5"
         onWheel={(wheelEvent) => { if (wheelEvent.deltaX === 0) wheelEvent.currentTarget.scrollLeft += wheelEvent.deltaY; }}
       >
         {report && <RunReportStripEntry editorTab={editorTab} report={report} isActive={isReportShown} />}
@@ -70,8 +74,8 @@ export function ResultsPanel({ editorTab }: { editorTab: EditorTab }) {
           return (
             <div
               key={resultTab.id}
-              class={`flex h-full max-w-[220px] shrink-0 cursor-pointer items-center gap-1 border-b-[3px] px-2 pt-[3px] ${
-                isActive ? "border-accent" : "border-transparent text-fg-muted hover:bg-bg-3/60"
+              class={`tab-pill flex h-[26px] max-w-[240px] shrink-0 cursor-pointer items-center gap-1.5 px-2 ${
+                isActive ? "" : "text-fg-muted hover:bg-bg-3"
               }`}
               data-result-active={isActive ? "true" : undefined}
               onClick={() => { tabRuntime.userPickedView = true; tabRuntime.activeResultId.value = resultTab.id; }}
@@ -117,8 +121,8 @@ function RunReportStripEntry({ editorTab, report, isActive }: { editorTab: Edito
   const needsAttention = tabRuntime.runReportAttention.value && !isActive;
   return (
     <div
-      class={`flex h-full shrink-0 cursor-pointer items-center gap-1 border-b-[3px] px-2 pt-[3px] ${
-        isActive ? "border-accent" : needsAttention ? "border-transparent bg-warning/20" : "border-transparent text-fg-muted hover:bg-bg-3/60"
+      class={`tab-pill flex h-[26px] shrink-0 cursor-pointer items-center gap-1.5 px-2 ${
+        isActive ? "" : needsAttention ? "bg-warning/20" : "text-fg-muted hover:bg-bg-3"
       }`}
       data-testid="run-report-tab" data-result-active={isActive ? "true" : undefined}
       data-attention={needsAttention ? "true" : undefined}

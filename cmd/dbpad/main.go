@@ -184,12 +184,12 @@ func run() error {
 	return app.Run()
 }
 
-// titleBarColour is the icon's charcoal in the dark theme and Int UI's light grey in the light one.
+// titleBarColour equals --canvas in web/src/theme.css.
 func titleBarColour(theme server.WindowTheme) application.RGBA {
 	if theme == server.WindowThemeLight {
-		return application.NewRGB(235, 236, 240)
+		return application.NewRGB(236, 237, 243)
 	}
-	return application.NewRGB(26, 27, 30)
+	return application.NewRGB(15, 16, 19)
 }
 
 // singleInstanceID is unique per data directory, so a throwaway instance (-data-dir) can run next to the real one.

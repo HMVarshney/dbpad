@@ -7,12 +7,12 @@ const color = (variableName: string, opacity = 1) => `rgb(var(--${variableName})
 
 const editorLook = EditorView.theme({
   "&": { backgroundColor: color("bg-1"), color: color("syntax-text") },
-  ".cm-content": { caretColor: color("fg") },
-  ".cm-cursor, .cm-dropCursor": { borderLeftColor: color("fg") },
+  ".cm-content": { caretColor: color("link"), padding: "10px 0" },
+  ".cm-cursor, .cm-dropCursor": { borderLeftColor: color("link"), borderLeftWidth: "2px" },
   "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection": {
     backgroundColor: color("selection"),
   },
-  ".cm-gutters": { backgroundColor: color("bg-1"), color: color("editor-gutter"), borderRight: `1px solid ${color("line")}` },
+  ".cm-gutters": { backgroundColor: color("bg-1"), color: color("editor-gutter"), borderRight: "none", paddingLeft: "6px" },
   ".cm-activeLine": { backgroundColor: color("accent", 0.07) },
   ".cm-activeLineGutter": { backgroundColor: "transparent", color: color("fg-muted") },
   ".cm-selectionMatch": { backgroundColor: color("editor-match", 0.7) },
@@ -36,7 +36,7 @@ const editorLook = EditorView.theme({
   ".cm-scroller": {
     fontFamily: '"JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace',
     fontSize: "13px",
-    lineHeight: "1.6",
+    lineHeight: "1.7",
     fontVariantLigatures: "none",
   },
 });

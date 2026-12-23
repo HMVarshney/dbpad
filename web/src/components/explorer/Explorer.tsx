@@ -36,10 +36,10 @@ function ConsolesPanel({ onSetPassword }: { onSetPassword: (profile: Profile) =>
   let totalConsoles = 0;
   for (const consoleList of consoleLists.value.values()) if (consoleList.status === "loaded") totalConsoles += consoleList.value.length;
   return (
-    <div class={`flex shrink-0 flex-col ${isOpen ? "" : "border-t border-line"}`} data-testid="consoles-panel">
+    <div class="flex shrink-0 flex-col" data-testid="consoles-panel">
       {isOpen && <Splitter onDrag={resizeConsolesPanel} onDragEnd={persistConsolesPanelHeight} />}
       <button
-        class="flex w-full items-center gap-1.5 px-2 py-1.5 text-left hover:bg-bg-3" data-testid="consoles-panel-toggle"
+        class="flex w-full items-center gap-1.5 rounded px-3 py-1.5 text-left hover:bg-bg-3" data-testid="consoles-panel-toggle"
         aria-expanded={isOpen} onClick={toggleConsolesPanel}
       >
         {isOpen ? <ChevronDown size={12} class="text-fg-muted" /> : <ChevronRight size={12} class="text-fg-muted" />}

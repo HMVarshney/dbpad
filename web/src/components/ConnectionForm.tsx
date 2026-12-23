@@ -1,17 +1,19 @@
 import { parseConnectionUrl } from "./connectionUrl";
-import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
-import { AlertTriangle, Check, X } from "lucide-preact";
+import { AlertTriangle, Check, CircleCheck, CircleX, Eye, EyeOff, Link2, Loader2, X } from "lucide-preact";
 import { connectionSectionOf } from "./explorer/flatten";
 import type { ConnectionEnvironment, ConnectionTestResult, Profile, ProfileInput, ProfileSubmission } from "../types";
 import {
   createConnection, testConnection, updateConnection, type ConnectionFormRequest,
 } from "../state/profiles";
+import { ENGINES } from "./EngineTile";
+import { ChoiceBar, Field, INPUT_CLASS, SwitchRow } from "./formControls";
 import { Modal } from "./Modal";
 
 const COLOR_SWATCHES = ["#ef4444", "#f59e0b", "#22c55e", "#06b6d4", "#4c8dff", "#a855f7"];
 
 type ConnectionKind = ProfileInput["kind"];
+const ENGINE_KINDS: readonly ConnectionKind[] = ["postgres", "clickhouse", "redis"];
 type ClickHouseProtocol = "http" | "native";
 
 /** The port the server will use when the field is left empty. */
@@ -95,17 +97,6 @@ function buildSubmission(formValues: FormValues, isEditing: boolean): ProfileSub
   return profileInput;
 }
 
-const INPUT_CLASS = "w-full rounded border border-control bg-field px-2 py-1 outline-none focus:border-accent focus:ring-1 focus:ring-accent disabled:opacity-60";
-
-function Field({ label, children }: { label: string; children: ComponentChildren }) {
-  return (
-    <label class="flex flex-col gap-1">
-      <span class="text-fg-muted">{label}</span>
-      {children}
-    </label>
-  );
-}
-
 interface ConnectionFormProps {
   request: ConnectionFormRequest;
   onClose: () => void;
@@ -120,6 +111,8 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
   const [testing, setTesting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [testResult, setTestResult] = useState<ConnectionTestResult | null>(null);
+  const [passwordVisible, setPasswordVisible] = useState(false);
+  const [urlProblem, setUrlProblem] = useState("");
 
   const setValue = <FieldName extends keyof FormValues>(fieldName: FieldName, fieldValue: FormValues[FieldName]) => {
     setFormValues((previousValues) => ({ ...previousValues, [fieldName]: fieldValue }));
@@ -128,12 +121,9 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
 
   // A pasted connection URL (redis://host:6379/2, rediss://, postgres://…) fills kind, host, port, user, password,
   // database and TLS instead of ending up in Host, where it would fail as "no such host".
-  const applyHostInput = (hostText: string) => {
-    const urlFields = parseConnectionUrl(hostText);
-    if (!urlFields) {
-      setValue("host", hostText);
-      return;
-    }
+  const applyConnectionUrl = (text: string): boolean => {
+    const urlFields = parseConnectionUrl(text);
+    if (!urlFields) return false;
     setFormValues((previousValues) => ({
       ...previousValues,
       kind: urlFields.kind,
@@ -145,6 +135,8 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
       tls: urlFields.tls,
     }));
     setTestResult(null);
+    setUrlProblem("");
+    return true;
   };
 
   const setProduction = (isProduction: boolean) => {
@@ -204,177 +196,202 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
         data-testid="connection-form"
         onSubmit={(submitEvent) => { submitEvent.preventDefault(); void save(); }}
       >
-        <fieldset disabled={isReadOnlyView || saving} class="grid grid-cols-2 gap-x-3 gap-y-2">
-          <Field label="Name">
-            <input autoCapitalize="off" autoCorrect="off" spellcheck={false}
-              name="name" autoFocus class={INPUT_CLASS} value={formValues.name}
-              onInput={(inputEvent) => setValue("name", inputEvent.currentTarget.value)}
-            />
-          </Field>
-          <Field label="Kind">
-            <select
-              name="kind" class={INPUT_CLASS} value={formValues.kind}
-              onChange={(changeEvent) => {
-                const chosenKind = changeEvent.currentTarget.value;
-                setValue("kind", chosenKind === "clickhouse" ? "clickhouse" : chosenKind === "redis" ? "redis" : "postgres");
-              }}
-            >
-              <option value="postgres">Postgres</option>
-              <option value="clickhouse">ClickHouse</option>
-              <option value="redis">Redis</option>
-            </select>
-          </Field>
-          <Field label="Host">
-            <input autoCapitalize="off" autoCorrect="off" spellcheck={false}
-              name="host" class={INPUT_CLASS} value={formValues.host}
-              placeholder="host, or paste a redis:// / postgres:// URL"
-              onInput={(inputEvent) => applyHostInput(inputEvent.currentTarget.value)}
-            />
-          </Field>
-          <Field label="Port">
-            <input autoCapitalize="off" autoCorrect="off" spellcheck={false}
-              name="port" class={INPUT_CLASS} inputMode="numeric" value={formValues.portText} placeholder={portPlaceholder}
-              onInput={(inputEvent) => setValue("portText", inputEvent.currentTarget.value)}
-            />
-          </Field>
-          <Field label={isRedis ? "Database index" : "Database"}>
-            <input autoCapitalize="off" autoCorrect="off" spellcheck={false}
-              name="database" class={INPUT_CLASS} value={formValues.database}
-              {...(isRedis ? { inputMode: "numeric" as const, placeholder: "0" } : {})}
-              onInput={(inputEvent) => setValue("database", inputEvent.currentTarget.value)}
-            />
-          </Field>
-          <Field label={isRedis ? "User (ACL, optional)" : "User"}>
-            <input autoCapitalize="off" autoCorrect="off" spellcheck={false}
-              name="user" class={INPUT_CLASS} value={formValues.user}
-              onInput={(inputEvent) => setValue("user", inputEvent.currentTarget.value)}
-            />
-          </Field>
-          <div class="flex flex-col gap-1">
-            <Field label={isRedis ? "Password (optional)" : "Password"}>
-              <input autoCapitalize="off" autoCorrect="off" spellcheck={false}
-                name="password" type="password" class={INPUT_CLASS} autoComplete="off"
-                value={formValues.password}
-                disabled={formValues.removePassword}
-                placeholder={isEditing ? "unchanged" : ""}
-                onInput={(inputEvent) => setValue("password", inputEvent.currentTarget.value)}
-              />
-            </Field>
-            {isEditing && !isReadOnlyView && (
-              <label class="flex items-center gap-1 text-fg-muted">
-                <input autoCapitalize="off" autoCorrect="off" spellcheck={false}
-                  type="checkbox" name="removePassword" checked={formValues.removePassword}
-                  onChange={(changeEvent) => setValue("removePassword", changeEvent.currentTarget.checked)}
+        {/* only the fields scroll, so Save stays reachable */}
+        <fieldset disabled={isReadOnlyView || saving} class={`-mx-1 flex min-w-0 flex-col gap-4 overflow-y-auto px-1 pb-1 ${testing || testResult || errorMessage ? "max-h-[calc(100vh-310px)]" : "max-h-[calc(100vh-190px)]"}`}>
+          <div class="grid grid-cols-3 gap-2.5" role="radiogroup" aria-label="Database">
+            {ENGINE_KINDS.map((kind) => {
+              const { icon: Icon, label, tone } = ENGINES[kind];
+              return (
+                <label key={kind} class="choice-card flex cursor-pointer items-center gap-3 rounded-lg border border-line bg-panel p-2.5 transition-colors">
+                  <input
+                    type="radio" name="kind" class="sr-only" value={kind} checked={formValues.kind === kind}
+                    onChange={() => setValue("kind", kind)}
+                  />
+                  <span class={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${tone}`}><Icon size={18} /></span>
+                  <span class="min-w-0 truncate font-medium">{label}</span>
+                </label>
+              );
+            })}
+          </div>
+
+          {!isEditing && formValues.kind !== "clickhouse" && (
+            <div>
+              <div class="relative flex items-center">
+                <Link2 size={14} class="pointer-events-none absolute left-2.5 text-fg-muted" />
+                <input
+                  autoCapitalize="off" autoCorrect="off" spellcheck={false} autoComplete="off"
+                  name="connectionUrl" aria-label="Connection URL" class={`${INPUT_CLASS} !pl-8`} value=""
+                  placeholder={`Have a ${isRedis ? "redis://" : "postgres://"} URL? Paste it to fill in the fields`}
+                  onInput={(inputEvent) => {
+                    const input = inputEvent.currentTarget;
+                    const applied = applyConnectionUrl(input.value);
+                    setUrlProblem(applied || input.value === "" ? "" : "That is not a postgres:// or redis:// URL.");
+                    // the URL can hold a password
+                    if (applied) input.value = "";
+                  }}
                 />
-                Remove saved password
-              </label>
-            )}
-          </div>
-          <Field label="Section">
-            <select
-              name="environment" class={INPUT_CLASS} value={formValues.prod ? "prod" : formValues.environment}
-              onChange={(changeEvent) => {
-                const chosenSection = changeEvent.currentTarget.value;
-                if (chosenSection === "prod") { setProduction(true); return; }
-                setProduction(false);
-                setValue("environment", chosenSection === "local" ? "local" : "dev");
-              }}
-            >
-              <option value="prod">Prod</option>
-              <option value="dev">Dev</option>
-              <option value="local">Local</option>
-            </select>
-          </Field>
-          <div class="flex flex-col gap-1">
-            <span class="text-fg-muted">Colour</span>
-            <div class="flex items-center gap-1.5">
-              <button
-                type="button" aria-label="No colour" title="No colour"
-                class={`h-5 w-5 rounded-full border ${formValues.color === "" ? "border-fg" : "border-line"} bg-bg-0`}
-                onClick={() => setValue("color", "")}
-              ><X size={10} class="mx-auto text-fg-muted" /></button>
-              {COLOR_SWATCHES.map((swatchColor) => (
-                <button
-                  key={swatchColor} type="button" aria-label={`Colour ${swatchColor}`} data-color={swatchColor}
-                  class={`h-5 w-5 rounded-full border-2 ${formValues.color === swatchColor ? "border-fg" : "border-transparent"}`}
-                  style={{ backgroundColor: swatchColor }}
-                  onClick={() => setValue("color", swatchColor)}
-                >
-                  {formValues.color === swatchColor && <Check size={10} class="mx-auto text-white" />}
-                </button>
-              ))}
-            </div>
-          </div>
-          {formValues.kind === "clickhouse" && (
-            <div class="col-span-2 flex flex-col gap-1">
-              <Field label="Protocol">
-                <select
-                  name="protocol" class={INPUT_CLASS} value={formValues.protocol}
-                  onChange={(changeEvent) => setValue("protocol", changeEvent.currentTarget.value === "native" ? "native" : "http")}
-                >
-                  <option value="http">HTTP (recommended)</option>
-                  <option value="native">Native</option>
-                </select>
-              </Field>
-              <span class="text-fg-muted">Native resets the tab session after any error.</span>
+              </div>
+              {urlProblem && <p class="m-0 mt-1 text-[12px] text-warning" data-testid="url-problem">{urlProblem}</p>}
             </div>
           )}
-          <div class="col-span-2 flex flex-wrap items-center gap-x-5 gap-y-1">
-            <label class="flex items-center gap-1">
-              <input autoCapitalize="off" autoCorrect="off" spellcheck={false}
-                type="checkbox" name="tls" checked={formValues.tls}
-                onChange={(changeEvent) => setValue("tls", changeEvent.currentTarget.checked)}
-              />
-              TLS
-            </label>
-            <label class="flex items-center gap-1">
-              <input autoCapitalize="off" autoCorrect="off" spellcheck={false}
-                type="checkbox" name="prod" checked={formValues.prod}
-                onChange={(changeEvent) => setProduction(changeEvent.currentTarget.checked)}
-              />
-              Production
-            </label>
-            <label class="flex items-center gap-1">
-              <input autoCapitalize="off" autoCorrect="off" spellcheck={false}
-                type="checkbox" name="readOnly" checked={formValues.readOnly}
-                onChange={(changeEvent) => setValue("readOnly", changeEvent.currentTarget.checked)}
-              />
-              Read-only
-            </label>
-            {formValues.prod && (
-              <span
-                class="inline-flex items-center gap-1 rounded bg-dangerSolid px-1.5 py-0.5 text-[11px] font-semibold text-white"
-                data-testid="prod-warning"
-              >
-                <AlertTriangle size={11} /> Production: commits need extra confirmation
-              </span>
+
+          <div class="grid grid-cols-6 gap-3">
+            <div class="col-span-6">
+              <Field label="Name">
+                <input
+                  autoCapitalize="off" autoCorrect="off" spellcheck={false}
+                  name="name" autoFocus class={INPUT_CLASS} value={formValues.name} placeholder="How it shows in the sidebar"
+                  onInput={(inputEvent) => setValue("name", inputEvent.currentTarget.value)}
+                />
+              </Field>
+            </div>
+            <div class="col-span-4">
+              <Field label="Host">
+                <input
+                  autoCapitalize="off" autoCorrect="off" spellcheck={false}
+                  name="host" class={INPUT_CLASS} value={formValues.host} placeholder="localhost"
+                  onInput={(inputEvent) => {
+                    if (!applyConnectionUrl(inputEvent.currentTarget.value)) setValue("host", inputEvent.currentTarget.value);
+                  }}
+                />
+              </Field>
+            </div>
+            <div class="col-span-2">
+              <Field label="Port">
+                <input
+                  autoCapitalize="off" autoCorrect="off" spellcheck={false}
+                  name="port" class={INPUT_CLASS} inputMode="numeric" value={formValues.portText} placeholder={portPlaceholder}
+                  onInput={(inputEvent) => setValue("portText", inputEvent.currentTarget.value)}
+                />
+              </Field>
+            </div>
+            <div class="col-span-2">
+              <Field label={isRedis ? "Database index" : "Database"}>
+                <input
+                  autoCapitalize="off" autoCorrect="off" spellcheck={false}
+                  name="database" class={INPUT_CLASS} value={formValues.database}
+                  {...(isRedis ? { inputMode: "numeric" as const, placeholder: "0" } : {})}
+                  onInput={(inputEvent) => setValue("database", inputEvent.currentTarget.value)}
+                />
+              </Field>
+            </div>
+            <div class="col-span-2">
+              <Field label={isRedis ? "User (optional)" : "User"}>
+                <input
+                  autoCapitalize="off" autoCorrect="off" spellcheck={false}
+                  name="user" class={INPUT_CLASS} value={formValues.user}
+                  onInput={(inputEvent) => setValue("user", inputEvent.currentTarget.value)}
+                />
+              </Field>
+            </div>
+            <div class="relative col-span-2">
+              <Field label={isRedis ? "Password (optional)" : "Password"}>
+                <input
+                  autoCapitalize="off" autoCorrect="off" spellcheck={false}
+                  name="password" {...(passwordVisible ? { type: "text" as const } : { type: "password" as const })} class={`${INPUT_CLASS} !pr-8`} autoComplete="off"
+                  value={formValues.password}
+                  disabled={formValues.removePassword}
+                  placeholder={isEditing ? "unchanged" : ""}
+                  onInput={(inputEvent) => setValue("password", inputEvent.currentTarget.value)}
+                />
+              </Field>
+              <button
+                type="button" class="btn absolute bottom-[5px] right-1 !p-1 text-fg-muted" aria-pressed={passwordVisible}
+                aria-label={passwordVisible ? "Hide password" : "Show password"} title={passwordVisible ? "Hide password" : "Show password"}
+                onClick={() => setPasswordVisible(!passwordVisible)}
+              >{passwordVisible ? <EyeOff size={13} /> : <Eye size={13} />}</button>
+            </div>
+            <div class="col-span-6 -mt-1 flex items-center justify-between gap-3 text-[12px] text-fg-muted">
+              <span>Passwords are saved in your Keychain, never in a file.</span>
+              {isEditing && !isReadOnlyView && (
+                <label class="flex items-center gap-1.5">
+                  <input
+                    type="checkbox" name="removePassword" checked={formValues.removePassword}
+                    onChange={(changeEvent) => setValue("removePassword", changeEvent.currentTarget.checked)}
+                  />
+                  Remove saved password
+                </label>
+              )}
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-x-6 gap-y-3 border-t border-line pt-4">
+            <ChoiceBar
+              label="Environment" name="environment" value={formValues.prod ? "prod" : formValues.environment}
+              options={[{ value: "prod", label: "Production", danger: true }, { value: "dev", label: "Development" }, { value: "local", label: "Local" }]}
+              onChange={(chosenSection) => {
+                setProduction(chosenSection === "prod");
+                if (chosenSection !== "prod") setValue("environment", chosenSection);
+              }}
+            />
+            <div class="flex flex-col gap-1">
+              <span class="text-fg-muted">Colour</span>
+              <div class="flex h-[30px] items-center gap-2">
+                <button
+                  type="button" aria-label="No colour" title="No colour" aria-pressed={formValues.color === ""}
+                  class={`flex h-5 w-5 items-center justify-center rounded-full border bg-bg-0 ${formValues.color === "" ? "border-fg" : "border-control"}`}
+                  onClick={() => setValue("color", "")}
+                ><X size={10} class="text-fg-muted" /></button>
+                {COLOR_SWATCHES.map((swatchColor) => (
+                  <button
+                    key={swatchColor} type="button" aria-label={`Colour ${swatchColor}`} data-color={swatchColor} aria-pressed={formValues.color === swatchColor}
+                    class={`flex h-5 w-5 items-center justify-center rounded-full border-2 ${formValues.color === swatchColor ? "border-fg" : "border-transparent"}`}
+                    style={{ backgroundColor: swatchColor }}
+                    onClick={() => setValue("color", swatchColor)}
+                  >
+                    {formValues.color === swatchColor && <Check size={10} class="text-white" />}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <SwitchRow
+              name="readOnly" label="Read-only" hint="Blocks edits and writes from dbpad" checked={formValues.readOnly}
+              onChange={(checked) => setValue("readOnly", checked)}
+            />
+            <SwitchRow
+              name="tls" label="Require TLS" hint="Refuses to connect without encryption" checked={formValues.tls}
+              onChange={(checked) => setValue("tls", checked)}
+            />
+            {formValues.kind === "clickhouse" && (
+              <div class="col-span-2">
+                <ChoiceBar
+                  label="Protocol" name="protocol" value={formValues.protocol} hint="Native resets the tab session after any error."
+                  options={[{ value: "http", label: "HTTP (recommended)" }, { value: "native", label: "Native" }]}
+                  onChange={(protocol) => setValue("protocol", protocol)}
+                />
+              </div>
             )}
           </div>
+
+          {formValues.prod && (
+            <p class="m-0 flex items-center gap-2 rounded-lg bg-danger/10 px-3 py-2 text-danger" data-testid="prod-warning">
+              <AlertTriangle size={14} class="shrink-0" />
+              {formValues.readOnly ? "Production, read-only: dbpad blocks edits and writes." : "Production and writable: commits need extra confirmation."}
+            </p>
+          )}
         </fieldset>
 
-        {testResult && (
-          <p
-            class={`mt-3 ${testResult.ok ? "text-success" : "text-danger"}`}
-            data-testid="test-result"
+        {(testing || testResult) && (
+          <div
+            class={`mt-3 flex items-start gap-2 rounded-lg px-3 py-2 ${testing ? "bg-bg-3/60 text-fg-muted" : testResult?.ok ? "bg-success/10 text-success" : "bg-danger/10 text-danger"}`}
+            role="status" data-testid="test-result"
           >
-            {testResult.ok
-              ? `✓ Connected — server ${testResult.serverVersion}, ${testResult.latencyMs} ms`
-              : `✗ ${testResult.message}`}
-          </p>
+            {testing ? <Loader2 size={15} class="mt-0.5 shrink-0 animate-spin" />
+              : testResult?.ok ? <CircleCheck size={15} class="mt-0.5 shrink-0" /> : <CircleX size={15} class="mt-0.5 shrink-0" />}
+            <div class="max-h-24 min-w-0 flex-1 select-text overflow-auto break-words">
+              {testing ? "Connecting…" : testResult?.ok ? `Connected in ${testResult.latencyMs} ms · ${testResult.serverVersion}` : testResult?.message}
+              {!testing && testResult?.ok && testResult.warning && <p class="m-0 mt-1 text-warning" data-testid="test-warning">{testResult.warning}</p>}
+            </div>
+          </div>
         )}
-        {testResult?.ok && testResult.warning && (
-          <p class="mt-1 text-warning" data-testid="test-warning">{testResult.warning}</p>
-        )}
-        {errorMessage && <p class="mt-3 text-danger" data-testid="form-error">{errorMessage}</p>}
+        {errorMessage && <p class="m-0 mt-3 text-danger" role="alert" data-testid="form-error">{errorMessage}</p>}
 
         <div class="mt-4 flex items-center justify-end gap-2">
-          <button type="button" class="btn-secondary" disabled={testing || saving} onClick={() => void runTest()}>
-            {testing ? "Testing…" : "Test connection"}
-          </button>
+          <button type="button" class="btn-secondary" disabled={testing || saving} onClick={() => void runTest()}>Test connection</button>
           <span class="flex-1" />
           <button type="button" class="btn-secondary" onClick={onClose}>{isReadOnlyView ? "Close" : "Cancel"}</button>
           {!isReadOnlyView && (
-            <button type="submit" class="btn-primary" disabled={saving}>Save</button>
+            <button type="submit" class="btn-primary" disabled={saving}>{isEditing ? "Save changes" : "Save connection"}</button>
           )}
         </div>
       </form>

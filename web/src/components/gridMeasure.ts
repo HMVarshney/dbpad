@@ -2,8 +2,8 @@ import type { CellValue, Column } from "../types";
 import { formatCell } from "./cellFormat";
 
 // ---- Grid geometry: the one place to tune sizes (colours live in tailwind.config.js under `grid`). ----
-export const ROW_HEIGHT = 24;
-export const HEADER_HEIGHT = 24;
+export const ROW_HEIGHT = 26;
+export const HEADER_HEIGHT = 30;
 /** Empty space after the last row, so it can be scrolled clear of the floating row-count pill and status chips. */
 export const GRID_BOTTOM_CLEARANCE = 44;
 export const ROW_NUMBER_WIDTH = 40;
