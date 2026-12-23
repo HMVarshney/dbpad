@@ -175,6 +175,7 @@ export async function runBatch(editorTab: EditorTab, statements: readonly Statem
       carryGridScroll(replacedTab.id, resultTab.id);
       resultTab.previous = replacedTab;
       resultTab.pinned.value = replacedTab.pinned.peek();
+      resultTab.customTitle.value = replacedTab.customTitle.peek();
       isAttached = true;
       tabRuntime.resultTabs.value = tabRuntime.resultTabs.peek().map((existing) => (existing.id === replacedTab.id ? resultTab : existing));
       activate(resultTab, statementIndex);

@@ -121,6 +121,7 @@ async function runStatements(editorTab: EditorTab, statementTexts: string[], opt
     }
     if (replacedTab) {
       resultTab.pinned.value = replacedTab.pinned.peek();
+      resultTab.customTitle.value = replacedTab.customTitle.peek();
       moveReportResult(tabRuntime, replacedTab.id, resultTab.id);
     }
     tabRuntime.resultTabs.value = replacedIndex >= 0

@@ -14,3 +14,13 @@ export function retrievedLabel(rowCount: number, elapsedMs: number): string {
 export function pagingText(resultTab: ResultTab): string {
   return pagingLabel(resultTab.rowCount.value, resultTab.summary.value?.truncated === true);
 }
+
+const AUTOMATIC_TITLE_LENGTH = 24;
+
+/** A result tab's title: the user's name for it, else its position and the start of its statement. */
+export function resultTitle(customTitle: string, statementText: string, index: number): string {
+  if (customTitle) return customTitle;
+  const oneLine = statementText.trim().replace(/\s+/g, " ");
+  if (!oneLine) return `${index + 1}`;
+  return `${index + 1}: ${oneLine.slice(0, AUTOMATIC_TITLE_LENGTH)}${oneLine.length > AUTOMATIC_TITLE_LENGTH ? "…" : ""}`;
+}

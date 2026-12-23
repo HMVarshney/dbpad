@@ -5,6 +5,7 @@ import { historyOpen, runtimeFor, type EditorTab, type ResultTab } from "../stat
 import { EditButtons, ExportButton } from "./EditToolbar";
 import type { GridSelection } from "./gridSelection";
 import { GridSettingsMenu } from "./GridSettingsMenu";
+import { ViewQueryButton } from "./ResultQueryDialog";
 
 interface TableToolbarProps {
   editorTab: EditorTab;
@@ -14,7 +15,7 @@ interface TableToolbarProps {
 }
 
 /**
- * DataGrip-style icon strip above a table tab's bars: reload, history, stop | + − | ↶ ↑ | TX badge | DDL | … export, ⚙.
+ * DataGrip-style icon strip above a table tab's bars: reload, history, stop | + − | ↶ ↑ | TX badge | DDL | … view query, export, ⚙.
  * (The row count and timing live in the pill at the bottom of the grid.)
  */
 export function TableToolbar({ editorTab, resultTab, selection }: TableToolbarProps) {
@@ -68,6 +69,7 @@ export function TableToolbar({ editorTab, resultTab, selection }: TableToolbarPr
         </button>
       )}
       <span class="flex-1" />
+      {resultTab && <ViewQueryButton editorTab={editorTab} resultTab={resultTab} />}
       {resultTab && resultTab.columns.value.length > 0 && (
         <ExportButton editorTab={editorTab} resultTab={resultTab} disabled={isRunning} testId="table-export" />
       )}

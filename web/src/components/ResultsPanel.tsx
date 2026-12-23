@@ -9,7 +9,9 @@ import { nextOrderByText } from "./orderBy";
 import { gridMenuItemsFor } from "../state/exportData";
 import { TableBars } from "./TableBars";
 import { TableToolbar } from "./TableToolbar";
-import type { ContextMenuItem } from "./explorer/ContextMenu";
+import { showContextMenu, type ContextMenuItem } from "./explorer/ContextMenu";
+import { ResultQueryDialog } from "./ResultQueryDialog";
+import { resultTitle } from "./resultStatus";
 import { confirmDiscardPending } from "../state/edits";
 import { RUN_REPORT_VIEW, runtimeFor, type EditorTab, type ResultTab } from "../state/store";
 import { finishedCount, reportTotals, type RunReport } from "../state/runReport";
@@ -29,11 +31,6 @@ import { ValueViewer } from "./ValueViewer";
 
 const SESSION_RESET_MESSAGE =
   "Session reset: the connection dropped. Any open transaction was rolled back; SET values and temporary tables are gone.";
-
-function titleOf(resultTab: ResultTab, index: number): string {
-  const firstLine = resultTab.originalSql.trim().replace(/\s+/g, " ");
-  return firstLine ? `${index + 1}: ${firstLine.slice(0, 24)}${firstLine.length > 24 ? "…" : ""}` : `${index + 1}`;
-}
 
 function readOnlyLabel(reason: string | undefined): string {
   if (!reason) return "read-only";
@@ -69,47 +66,103 @@ export function ResultsPanel({ editorTab }: { editorTab: EditorTab }) {
       >
         {report && <RunReportStripEntry editorTab={editorTab} report={report} isActive={isReportShown} />}
         {resultTabs.map((resultTab, index) => {
-          const isActive = resultTab.id === activeResult?.id;
-          const state = resultTab.state.value;
           return (
-            <div
-              key={resultTab.id}
-              class={`tab-pill flex h-[26px] max-w-[240px] shrink-0 cursor-pointer items-center gap-1.5 px-2 ${
-                isActive ? "" : "text-fg-muted hover:bg-bg-3"
-              }`}
-              data-result-active={isActive ? "true" : undefined}
-              onClick={() => { tabRuntime.userPickedView = true; tabRuntime.activeResultId.value = resultTab.id; }}
-            >
-              <span class={`h-1.5 w-1.5 rounded-full ${
-                state === "running" ? "animate-pulse bg-warning" : state === "done" ? "bg-success" : "bg-danger"
-              }`} />
-              <span class="truncate font-mono text-[11px]">{titleOf(resultTab, index)}</span>
-              <button
-                class={`btn !p-0.5 ${resultTab.pinned.value ? "text-link" : "opacity-50"}`}
-                title={resultTab.pinned.value ? "Unpin" : "Pin (never dropped when old results are trimmed)"}
-                onClick={(clickEvent) => { clickEvent.stopPropagation(); resultTab.pinned.value = !resultTab.pinned.value; }}
-              >
-                {resultTab.pinned.value ? <PinOff size={11} /> : <Pin size={11} />}
-              </button>
-              <button
-                class="btn !p-0.5 opacity-50 hover:opacity-100"
-                title="Close result"
-                onClick={(clickEvent) => {
-                  clickEvent.stopPropagation();
-                  void confirmDiscardPending([resultTab]).then((discard) => {
-                    if (!discard) return;
-                    tabRuntime.resultTabs.value = tabRuntime.resultTabs.value.filter((existing) => existing.id !== resultTab.id);
-                  });
-                }}
-              >
-                <X size={11} />
-              </button>
-            </div>
+            <ResultStripEntry
+              key={resultTab.id} editorTab={editorTab} resultTab={resultTab} index={index}
+              isActive={resultTab.id === activeResult?.id}
+            />
           );
         })}
       </div>
       {isReportShown && <RunReportView key={report.batchId} editorTab={editorTab} report={report} />}
       {activeResult && <ResultView key={activeResult.id} editorTab={editorTab} resultTab={activeResult} />}
+    </div>
+  );
+}
+
+/** One result in the strip: double-click renames it; the right-click menu has every action. */
+function ResultStripEntry({ editorTab, resultTab, index, isActive }: {
+  editorTab: EditorTab; resultTab: ResultTab; index: number; isActive: boolean;
+}) {
+  const tabRuntime = runtimeFor(editorTab.id);
+  const [titleDraft, setTitleDraft] = useState<string | null>(null); // null = not renaming
+  const [isQueryShown, setQueryShown] = useState(false);
+  const state = resultTab.state.value;
+  const isPinned = resultTab.pinned.value;
+  const title = resultTitle(resultTab.customTitle.value, resultTab.originalSql, index);
+  const hasQuery = resultTab.sql !== ""; // an error raised before anything ran has none
+
+  const activate = () => { tabRuntime.userPickedView = true; tabRuntime.activeResultId.value = resultTab.id; };
+  const togglePin = () => { resultTab.pinned.value = !resultTab.pinned.peek(); };
+  const startRename = () => setTitleDraft(resultTab.customTitle.peek() || title);
+  const commitRename = (draft: string) => {
+    // the automatic title left as it was (or an emptied field) means no custom name
+    const newTitle = draft.trim();
+    resultTab.customTitle.value = newTitle === resultTitle("", resultTab.originalSql, index) ? "" : newTitle;
+    setTitleDraft(null);
+  };
+  const close = async () => {
+    if (!(await confirmDiscardPending([resultTab]))) return;
+    tabRuntime.resultTabs.value = tabRuntime.resultTabs.value.filter((existing) => existing.id !== resultTab.id);
+  };
+
+  return (
+    <div
+      class={`tab-pill flex h-[26px] max-w-[240px] shrink-0 cursor-pointer items-center gap-1.5 px-2 ${
+        isActive ? "" : "text-fg-muted hover:bg-bg-3"
+      }`}
+      data-testid="result-tab" data-result-active={isActive ? "true" : undefined}
+      onClick={activate}
+      onContextMenu={(mouseEvent) => showContextMenu(mouseEvent, [
+        { label: "View query", disabled: !hasQuery, onSelect: () => setQueryShown(true) },
+        { label: "Copy query", disabled: !hasQuery, onSelect: () => { void navigator.clipboard.writeText(resultTab.sql); } },
+        { label: "Rename…", separatorBefore: true, onSelect: startRename },
+        { label: isPinned ? "Unpin" : "Pin", title: "A pinned result is never dropped when old results are trimmed", onSelect: togglePin },
+        { label: "Close result", separatorBefore: true, onSelect: () => { void close(); } },
+      ])}
+    >
+      <span class={`h-1.5 w-1.5 shrink-0 rounded-full ${
+        state === "running" ? "animate-pulse bg-warning" : state === "done" ? "bg-success" : "bg-danger"
+      }`} />
+      {titleDraft !== null ? (
+        <input
+          ref={(inputElement) => { if (inputElement && document.activeElement !== inputElement) { inputElement.focus(); inputElement.select(); } }}
+          data-testid="result-rename-input" aria-label="Result name" spellcheck={false}
+          class="w-36 rounded border border-control bg-field px-1 font-mono text-[11px] text-fg" value={titleDraft}
+          onClick={(clickEvent) => clickEvent.stopPropagation()}
+          onInput={(inputEvent) => setTitleDraft(inputEvent.currentTarget.value)}
+          onBlur={() => setTitleDraft(null)}
+          onKeyDown={(keyboardEvent) => {
+            keyboardEvent.stopPropagation();
+            if (keyboardEvent.key === "Escape") setTitleDraft(null);
+            if (keyboardEvent.key === "Enter") commitRename(keyboardEvent.currentTarget.value);
+          }}
+        />
+      ) : (
+        <span class="truncate font-mono text-[11px]" data-testid="result-title" title="Double-click to rename" onDblClick={startRename}>{title}</span>
+      )}
+      <button
+        class={`btn !p-0.5 ${isPinned ? "text-link" : "opacity-50"}`}
+        title={isPinned ? "Unpin" : "Pin (never dropped when old results are trimmed)"}
+        onClick={(clickEvent) => { clickEvent.stopPropagation(); togglePin(); }}
+      >
+        {isPinned ? <PinOff size={11} /> : <Pin size={11} />}
+      </button>
+      <button class="btn !p-0.5 opacity-50 hover:opacity-100" title="Close result" onClick={(clickEvent) => { clickEvent.stopPropagation(); void close(); }}>
+        <X size={11} />
+      </button>
+      {isQueryShown && (
+        // rendered inside the tab: its clicks, right-clicks and scrolling must not reach the tab or the strip
+        <div
+          class="cursor-default text-fg" onClick={(clickEvent) => clickEvent.stopPropagation()}
+          onContextMenu={(mouseEvent) => mouseEvent.stopPropagation()} onWheel={(wheelEvent) => wheelEvent.stopPropagation()}
+        >
+          <ResultQueryDialog
+            resultTab={resultTab} title={resultTab.customTitle.value || "Executed query"}
+            profileKind={dialectOf(editorTab)} onClose={() => setQueryShown(false)}
+          />
+        </div>
+      )}
     </div>
   );
 }

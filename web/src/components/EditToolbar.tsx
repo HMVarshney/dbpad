@@ -7,6 +7,7 @@ import type { GridSelection } from "./gridSelection";
 import { setSelectionToNull } from "./gridEditing";
 import { GridSettingsMenu } from "./GridSettingsMenu";
 import { submitPendingChanges } from "./PendingChangesBar";
+import { ViewQueryButton } from "./ResultQueryDialog";
 
 interface EditToolbarProps {
   editorTab: EditorTab;
@@ -79,7 +80,7 @@ export function ExportButton({ editorTab, resultTab, disabled, testId }: {
   );
 }
 
-/** The slim icon toolbar above a console's result grid: paging text, edit buttons (editable results), export, ⚙. */
+/** The slim icon toolbar above a console's result grid: paging text, edit buttons (editable results), view query, export, ⚙. */
 export function ResultToolbar({ editorTab, resultTab, selection, disabled, isEditable }: EditToolbarProps & { isEditable: boolean }) {
   return (
     <div
@@ -89,6 +90,7 @@ export function ResultToolbar({ editorTab, resultTab, selection, disabled, isEdi
       {isEditable && <EditButtons editorTab={editorTab} resultTab={resultTab} selection={selection} disabled={disabled} />}
       {isEditable && <span class="mx-1 h-4 border-l border-grid-line" />}
       <span class="flex-1" />
+      <ViewQueryButton editorTab={editorTab} resultTab={resultTab} />
       <ExportButton editorTab={editorTab} resultTab={resultTab} disabled={disabled} testId="export-data" />
       <GridSettingsMenu />
     </div>

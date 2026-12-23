@@ -20,7 +20,7 @@ const PERSIST_DEBOUNCE_MS = 300;
 const dialectCompartment = new Compartment();
 
 /** Redis consoles are plain text: no SQL language, no completion of SQL words. */
-function dialectFor(profileKind: Kind) {
+export function sqlLanguageFor(profileKind: Kind) {
   if (profileKind === "redis") return [];
   return sql({ dialect: profileKind === "postgres" ? PostgreSQL : StandardSQL, upperCaseKeywords: true });
 }
@@ -54,7 +54,7 @@ export function Editor({ editorTab, profileKind, active }: EditorProps) {
           highlightActiveLine(),
           highlightSelectionMatches(),
           editorTheme,
-          dialectCompartment.of(dialectFor(profileKind)),
+          dialectCompartment.of(sqlLanguageFor(profileKind)),
           EditorState.languageData.of(() => [{ autocomplete: completeTables }]),
           runHighlightField,
           Prec.highest(
@@ -97,7 +97,7 @@ export function Editor({ editorTab, profileKind, active }: EditorProps) {
   }, [editorTab.id]);
 
   useEffect(() => {
-    viewRef.current?.dispatch({ effects: dialectCompartment.reconfigure(dialectFor(profileKind)) });
+    viewRef.current?.dispatch({ effects: dialectCompartment.reconfigure(sqlLanguageFor(profileKind)) });
   }, [profileKind]);
 
   useEffect(() => {

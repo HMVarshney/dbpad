@@ -323,6 +323,8 @@ export interface ResultTab {
   rowCap: number;
   startedAt: number;
   pinned: Signal<boolean>;
+  /** The name the user gave this result; "" = the start of its statement. Kept by re-runs and re-queries. */
+  customTitle: Signal<string>;
   state: Signal<ResultState>;
   columns: Signal<Column[]>;
   /** Mutated while streaming; `rowCount` is the throttled reactive view of rows.length. */
@@ -365,6 +367,7 @@ export function createResultTab(sql: string, rowCap: number, seed: ResultTabSeed
     rowCap,
     startedAt: performance.now(),
     pinned: signal(false),
+    customTitle: signal(""),
     state: signal<ResultState>("running"),
     columns: signal<Column[]>([]),
     rows: [],
