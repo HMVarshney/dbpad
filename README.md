@@ -25,7 +25,7 @@ A light, native macOS client for **Postgres**, **ClickHouse** and **Redis**, bui
 
 ![The report after running many statements](docs/images/run-report.png)
 
-Planned: completion that knows your columns, CSV import, Kafka and S3 browsers.
+Planned: CSV import, Kafka and S3 browsers.
 
 **Read-only is a guard against accidents, not a security boundary.** For production, connect with a database user that only has read access.
 

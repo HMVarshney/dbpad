@@ -15,7 +15,7 @@ import {
   withoutDatabaseSelection, type DatabaseSelection, type DatabaseSelections, type IndexScope, type SelectionStorage,
 } from "../components/explorer/databaseSelection";
 import type {
-  ConsoleInfo, DatabaseInfo, DatabasesResult, ObjectKind, ObjectRef, ObjectsResult, Profile, RedisDatabasesResult, RedisType,
+  ConsoleInfo, DatabaseInfo, DatabasesResult, DescribedColumn, ObjectDescription, ObjectKind, ObjectRef, ObjectsResult, Profile, RedisDatabasesResult, RedisType,
   SchemaObject, SchemasResult, SearchHit,
 } from "../types";
 import { editorViewFor } from "./editorRegistry";
@@ -136,6 +136,13 @@ export async function cachedSchemaNames(profileId: string, database: string): Pr
   await ensureSchemas(profileId, database);
   const state = entries.peek().get(schemasDataKey(profileId, database))?.state as Loadable<SchemasResult> | undefined;
   return state?.status === "loaded" ? state.value.schemas.map((schema) => schema.name) : [];
+}
+
+/** Columns of one object (ClickHouse: `schema` is the database); empty when they could not be read. */
+export async function cachedColumns(profileId: string, database: string, schema: string, object: SchemaObject): Promise<DescribedColumn[]> {
+  await ensureDescription(profileId, database, schema, object);
+  const state = entries.peek().get(descriptionDataKey(objectKey(profileId, database, schema, object)))?.state as Loadable<ObjectDescription> | undefined;
+  return state?.status === "loaded" ? state.value.columns : [];
 }
 
 /** Objects of one schema (ClickHouse: database, `schema` ""); a listing cut at its limit is searched for `prefix` instead. */
