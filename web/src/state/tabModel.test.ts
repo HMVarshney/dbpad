@@ -147,7 +147,7 @@ describe("migratePersistedTabs", () => {
 });
 
 describe("resultTabsToDrop", () => {
-  const result = (id: string, extra: Partial<ResultTabSummary> = {}): ResultTabSummary => ({ id, pinned: false, running: false, pendingChanges: 0, ...extra });
+  const result = (id: string, extra: Partial<ResultTabSummary> = {}): ResultTabSummary => ({ id, pinned: false, running: false, pendingChanges: 0, cells: 0, ...extra });
   it("keeps everything up to the limit and drops the oldest beyond it", () => {
     const results = ["a", "b", "c", "d"].map((id) => result(id));
     expect(resultTabsToDrop(results, "d", 4)).toEqual([]);
@@ -158,6 +158,17 @@ describe("resultTabsToDrop", () => {
       result("old"), result("new")];
     expect(resultTabsToDrop(results, "new", 1)).toEqual(["old"]);
     expect(resultTabsToDrop([result("p1", { pinned: true }), result("p2", { pinned: true }), result("x")], "x", 1)).toEqual([]);
+  });
+  it("drops the oldest results when they hold too many cells together, however few there are", () => {
+    const results = ["a", "b", "c", "d"].map((id) => result(id, { cells: 40 }));
+    expect(resultTabsToDrop(results, "d", 10, 160)).toEqual([]);
+    expect(resultTabsToDrop(results, "d", 10, 100)).toEqual(["a", "b"]);
+  });
+  it("keeps the previous result however big it is, and spares empty, pinned and edited ones", () => {
+    expect(resultTabsToDrop([result("big", { cells: 500 }), result("new")], "new", 10, 100)).toEqual([]);
+    const results = [result("empty"), result("pinned", { cells: 500, pinned: true }), result("edited", { cells: 90, pendingChanges: 1 }),
+      result("old", { cells: 90 }), result("previous", { cells: 90 }), result("new")];
+    expect(resultTabsToDrop(results, "new", 10, 100)).toEqual(["old"]);
   });
 });
 

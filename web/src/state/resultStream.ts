@@ -3,6 +3,7 @@ import { ApiError, describeEditTarget, streamQuery } from "../api";
 import { sortKeysFromOrderBy } from "../components/orderBy";
 import type { StreamEvent } from "../types";
 import { countPendingChanges } from "./edits";
+import { createTextSharer } from "./shareText";
 import { resultTabsToDrop } from "./tabModel";
 import { findProfile, type EditorTab, type ResultTab, type TabRuntime } from "./store";
 
@@ -33,6 +34,7 @@ export async function streamIntoResult(
 ): Promise<boolean> {
   const isTabSession = target.sessionId === editorTab.id;
   let succeeded = false;
+  const shareText = createTextSharer();
   const flushRowCount = () => {
     resultTab.rowCount.value = resultTab.rows.length;
     resultTab.elapsedMs.value = performance.now() - resultTab.startedAt;
@@ -50,7 +52,10 @@ export async function streamIntoResult(
         if (streamEvent.columns.length > 0) onColumns?.();
         break;
       case "rows":
-        for (const row of streamEvent.rows) resultTab.rows.push(row);
+        for (const row of streamEvent.rows) {
+          shareText(row);
+          resultTab.rows.push(row);
+        }
         break;
       case "done":
         if (isTabSession) tabRuntime.inTransaction.value = streamEvent.summary.inTransaction;
@@ -129,6 +134,7 @@ export function trimOldResults(tabRuntime: TabRuntime, newestResultId: string): 
     // a result the user picked during a batch is not dropped from under them
     running: resultTab.state.value === "running" || (tabRuntime.userPickedView && resultTab.id === tabRuntime.activeResultId.peek()),
     pendingChanges: countPendingChanges([resultTab]),
+    cells: resultTab.rows.length * resultTab.columns.peek().length,
   })), newestResultId));
   if (droppedIds.size > 0) tabRuntime.resultTabs.value = tabRuntime.resultTabs.value.filter((resultTab) => !droppedIds.has(resultTab.id));
 }
