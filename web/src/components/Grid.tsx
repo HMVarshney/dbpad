@@ -514,7 +514,7 @@ export function Grid({
                 title={`${columnDefinition.name} (${columnDefinition.type})${kindLabel ? ` · ${kindLabel}` : ""}`}
                 onClick={(mouseEvent) => handleHeaderClick(mouseEvent, virtualColumn.index)}
               >
-                <div class="flex items-center gap-1 font-sans text-[12px] font-normal text-grid-text" style={{ height: HEADER_HEIGHT - 1 }}>
+                <div class="flex items-center gap-1 font-sans text-[12px] font-medium text-grid-text" style={{ height: HEADER_HEIGHT - 1 }}>
                   <KindIcon size={12} class={`shrink-0 ${COLUMN_KIND_ICON_CLASS[columnKind]}`} data-testid="column-kind-icon" />
                   <span class="min-w-0 truncate">{columnDefinition.name}</span>
                   {showTypes && <span class="min-w-0 shrink-[3] truncate text-[11px] text-grid-muted">{columnDefinition.type}</span>}
@@ -571,7 +571,7 @@ export function Grid({
           return (
             <div
               key={virtualRow.key}
-              class={`group absolute left-0 ${
+              class={`group absolute left-0 hover:bg-fg/[0.04] ${
                 isNewRow ? "bg-grid-inserted" : isDeletedRow ? "bg-grid-deleted text-grid-deletedText line-through" : ""
               }`}
               data-row={virtualRow.index}

@@ -34,6 +34,7 @@ export function EditorPane({ editorTab, active }: { editorTab: EditorTab; active
   }
   return (
     <div class="min-h-0 flex-1 flex-col" style={{ display: active ? "flex" : "none" }}>
+      <div class={`pane flex flex-col ${editorHeight === null ? "min-h-0" : "shrink-0"}`} style={editorHeight === null ? { flex: DEFAULT_EDITOR_FLEX } : undefined}>
       {profileKind === "redis" ? <RedisToolbar editorTab={editorTab} active={active} /> : <Toolbar editorTab={editorTab} active={active} />}
       {runtimeFor(editorTab.id).transactionNotice.value && (
         <div
@@ -68,17 +69,18 @@ export function EditorPane({ editorTab, active }: { editorTab: EditorTab; active
         </div>
       )}
       <div
-        ref={editorBoxRef} class={editorHeight === null ? "min-h-0" : "shrink-0"}
+        ref={editorBoxRef} class={`overflow-hidden rounded-b-xl ${editorHeight === null ? "min-h-0" : "shrink-0"}`}
         style={editorHeight === null ? { flex: DEFAULT_EDITOR_FLEX, minHeight: MIN_PANE_HEIGHT } : { height: editorHeight }}
       >
         <Editor editorTab={editorTab} profileKind={profileKind} active={active} />
+      </div>
       </div>
       <Splitter
         onDrag={(deltaY) => setEditorHeight((previousHeight) => (
           Math.max(MIN_PANE_HEIGHT, (previousHeight ?? editorBoxRef.current?.getBoundingClientRect().height ?? 280) + deltaY)
         ))}
       />
-      <div class="min-h-0" style={{ flex: editorHeight === null ? "1 1 0" : "1 1 0%", minHeight: MIN_PANE_HEIGHT }}>
+      <div class="pane min-h-0 overflow-hidden" style={{ flex: editorHeight === null ? "1 1 0" : "1 1 0%", minHeight: MIN_PANE_HEIGHT }}>
         {profileKind === "redis" ? <RedisOutput editorTab={editorTab} /> : <ResultsPanel editorTab={editorTab} />}
       </div>
     </div>

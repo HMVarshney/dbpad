@@ -18,11 +18,11 @@ export function Modal({ title, onClose, children, wide, extraWide }: ModalProps)
       onKeyDown={(keyboardEvent) => { if (keyboardEvent.key === "Escape") onClose(); }}
     >
       <div class={`${extraWide ? "w-[1100px] max-w-[96vw]" : wide ? "w-[720px] max-w-[92vw]" : "w-96"} popup`} role="dialog" aria-label={title}>
-        <div class="flex items-center justify-between px-4 pb-1 pt-3">
-          <span class="font-semibold">{title}</span>
+        <div class="flex items-center justify-between px-5 pb-1 pt-4">
+          <span class="text-[15px] font-semibold">{title}</span>
           <button class="btn !p-0.5" onClick={onClose} aria-label="Close"><X size={14} /></button>
         </div>
-        <div class="px-4 pb-4 pt-2">{children}</div>
+        <div class="px-5 pb-5 pt-2">{children}</div>
       </div>
     </div>
   );

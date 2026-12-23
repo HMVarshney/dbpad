@@ -1,38 +1,41 @@
 /*
- * Int UI colours (the JetBrains New UI palette) as "R G B" triples, so Tailwind can add opacity.
+ * dbpad colours as "R G B" triples, so Tailwind can add opacity. Accent, mint and violet come from the logo.
  * This is the only file with colour values: components use the names from tailwind.config.js.
+ * --canvas is also the native title bar colour: keep it equal to titleBarColour in cmd/dbpad/main.go.
  */
 :root {
   color-scheme: dark;
-  --bg-0: 30 31 34; --bg-1: 30 31 34; --bg-2: 43 45 48; --bg-3: 57 59 64; --panel: 43 45 48;
-  --field: 30 31 34; --control: 78 81 87; --line: 57 59 64;
-  --fg: 223 225 229; --fg-muted: 157 160 168;
-  /* dbpad's own accent, not Int UI's */ --accent: 76 141 255; --link: 107 155 250; --selection: 46 67 110;
-  --success: 95 173 101; --danger: 227 119 116; --danger-solid: 199 78 78; --warning: 242 197 92;
-  --hue-blue: 84 138 247; --hue-purple: 165 113 230; --hue-teal: 36 163 148; --hue-amber: 214 174 88;
-  --hue-green: 95 173 101; --hue-orange: 224 133 95; --hue-pink: 214 110 160;
-  --grid-line: 43 45 48; --grid-line-row: 35 36 39; --grid-text: 188 190 196; --grid-null: 111 115 122;
-  --grid-boolean: 207 142 109; --grid-inserted: 41 68 54; --grid-updated: 45 74 51; --grid-deleted: 77 47 51;
-  --grid-key: 224 168 58; --pill: 43 45 48;
-  --syntax-keyword: 207 142 109; --syntax-string: 106 171 115; --syntax-number: 42 172 184; --syntax-comment: 122 126 133;
-  --syntax-function: 86 168 245; --syntax-text: 188 190 196; --editor-line: 38 40 46; --editor-gutter: 75 80 89;
-  --editor-match: 67 69 74; --scrollbar: 78 81 87;
-  --shadow-popup: 0 8px 24px rgb(0 0 0 / 0.45);
+  --canvas: 15 16 19; --bg-0: 23 24 28; --bg-1: 23 24 28; --bg-2: 32 33 39; --bg-3: 44 46 54; --panel: 28 29 34;
+  --field: 30 31 37; --control: 58 61 71; --line: 40 42 49;
+  --fg: 232 234 240; --fg-muted: 150 154 167;
+  --accent: 92 104 236; --link: 150 160 255; --selection: 49 54 104;
+  --brand-mint: 45 226 160; --brand-blue: 116 128 255; --brand-violet: 190 108 240;
+  --success: 61 211 158; --danger: 244 128 126; --danger-solid: 208 58 68; --warning: 245 196 92;
+  --hue-blue: 104 160 255; --hue-purple: 190 134 246; --hue-teal: 52 196 180; --hue-amber: 240 190 92;
+  --hue-green: 88 206 140; --hue-orange: 246 146 106; --hue-pink: 238 128 182;
+  --grid-line: 38 40 47; --grid-line-row: 31 32 38; --grid-text: 212 215 224; --grid-null: 118 122 136;
+  --grid-boolean: 246 178 107; --grid-inserted: 24 62 50; --grid-updated: 66 56 28; --grid-deleted: 78 36 42;
+  --grid-key: 240 190 92; --pill: 40 42 50;
+  --syntax-keyword: 156 165 255; --syntax-string: 118 214 166; --syntax-number: 246 178 107; --syntax-comment: 118 123 138;
+  --syntax-function: 116 192 252; --syntax-text: 218 221 230; --editor-line: 30 31 38; --editor-gutter: 84 88 102;
+  --editor-match: 60 64 82; --scrollbar: 62 65 76;
+  --shadow-popup: 0 16px 40px rgb(0 0 0 / 0.5), 0 2px 8px rgb(0 0 0 / 0.35);
 }
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg-0: 255 255 255; --bg-1: 255 255 255; --bg-2: 255 255 255; --bg-3: 235 236 240; --panel: 247 248 250;
-  --field: 255 255 255; --control: 201 204 214; --line: 223 225 229;
-  --fg: 30 31 34; --fg-muted: 108 112 126;
-  --accent: 38 103 230; --link: 30 88 200; --selection: 212 226 255;
-  --success: 32 128 58; --danger: 188 48 62; --danger-solid: 207 54 69; --warning: 146 91 4;
-  --hue-blue: 53 116 240; --hue-purple: 131 74 194; --hue-teal: 16 128 116; --hue-amber: 164 103 4;
-  --hue-green: 32 128 58; --hue-orange: 190 84 32; --hue-pink: 184 58 122;
-  --grid-line: 235 236 240; --grid-line-row: 242 243 246; --grid-text: 30 31 34; --grid-null: 129 133 148;
-  --grid-boolean: 0 51 179; --grid-inserted: 218 244 222; --grid-updated: 226 243 211; --grid-deleted: 255 224 224;
-  --grid-key: 194 125 4; --pill: 247 248 250;
-  --syntax-keyword: 0 51 179; --syntax-string: 6 125 23; --syntax-number: 23 80 235; --syntax-comment: 122 126 133;
-  --syntax-function: 0 98 122; --syntax-text: 8 8 8; --editor-line: 245 248 254; --editor-gutter: 174 179 194;
-  --editor-match: 223 225 229; --scrollbar: 201 204 214;
-  --shadow-popup: 0 8px 24px rgb(39 40 46 / 0.18);
+  --canvas: 236 237 243; --bg-0: 255 255 255; --bg-1: 255 255 255; --bg-2: 255 255 255; --bg-3: 226 228 238; --panel: 248 248 252;
+  --field: 255 255 255; --control: 204 207 220; --line: 224 226 235;
+  --fg: 27 28 36; --fg-muted: 96 100 118;
+  --accent: 84 92 226; --link: 70 76 204; --selection: 221 224 255;
+  --brand-mint: 18 178 124; --brand-blue: 98 108 246; --brand-violet: 166 82 222;
+  --success: 10 124 90; --danger: 186 40 56; --danger-solid: 200 46 60; --warning: 140 88 4;
+  --hue-blue: 42 104 226; --hue-purple: 134 70 200; --hue-teal: 10 124 114; --hue-amber: 156 98 4;
+  --hue-green: 22 124 72; --hue-orange: 188 78 28; --hue-pink: 182 54 122;
+  --grid-line: 232 233 241; --grid-line-row: 241 242 247; --grid-text: 30 31 40; --grid-null: 124 128 146;
+  --grid-boolean: 168 80 12; --grid-inserted: 214 246 230; --grid-updated: 255 243 208; --grid-deleted: 255 224 226;
+  --grid-key: 184 118 4; --pill: 255 255 255;
+  --syntax-keyword: 78 70 214; --syntax-string: 8 120 82; --syntax-number: 168 80 12; --syntax-comment: 112 116 134;
+  --syntax-function: 14 100 168; --syntax-text: 24 25 32; --editor-line: 246 247 255; --editor-gutter: 160 164 182;
+  --editor-match: 218 221 238; --scrollbar: 200 203 216;
+  --shadow-popup: 0 16px 40px rgb(30 32 60 / 0.16), 0 2px 8px rgb(30 32 60 / 0.08);
 }

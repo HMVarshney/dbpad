@@ -6,7 +6,11 @@ export default {
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
+      borderRadius: { DEFAULT: "6px", lg: "10px", xl: "12px" },
       colors: {
+        // the window itself; panes float on it
+        canvas: themed("canvas"),
+        brand: { mint: themed("brand-mint"), blue: themed("brand-blue"), violet: themed("brand-violet") },
         // 0/1 = editor and grid surfaces, 2 = popups and dialogs, 3 = hover and pressed; panel = sidebars
         bg: { 0: themed("bg-0"), 1: themed("bg-1"), 2: themed("bg-2"), 3: themed("bg-3") },
         panel: themed("panel"),
@@ -32,7 +36,7 @@ export default {
           bg: themed("bg-1"),
           line: themed("grid-line"),
           lineRow: themed("grid-line-row"),
-          header: themed("bg-1"),
+          header: themed("panel"),
           gutter: themed("bg-1"),
           gutterText: themed("grid-null"),
           text: themed("grid-text"),

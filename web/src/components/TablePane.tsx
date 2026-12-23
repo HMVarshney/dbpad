@@ -15,7 +15,7 @@ export function TablePane({ editorTab, active }: { editorTab: EditorTab; active:
   const resultTab = tabRuntime.resultTabs.value[0];
   const [loadClicked, setLoadClicked] = useState(false);
   return (
-    <div class="min-h-0 flex-1 flex-col" style={{ display: active ? "flex" : "none" }} data-testid="table-pane">
+    <div class="pane min-h-0 flex-1 flex-col overflow-hidden" style={{ display: active ? "flex" : "none" }} data-testid="table-pane">
       {tabRuntime.transactionNotice.value && (
         <div
           class="flex shrink-0 items-center gap-2 border-b border-warning/50 bg-warning/20 px-3 py-1.5 font-medium text-warning"

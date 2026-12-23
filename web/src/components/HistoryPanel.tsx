@@ -37,7 +37,7 @@ export function HistoryPanel({ profileId }: { profileId: string }) {
   }, [searchText, currentProfileOnly, profileId, refreshVersion]);
 
   return (
-    <aside class="flex h-full w-80 shrink-0 flex-col border-l border-line bg-panel">
+    <aside class="pane ml-2 mt-10 flex w-80 shrink-0 flex-col overflow-hidden">
       <div class="space-y-1 border-b border-line p-2">
         <input autoCapitalize="off" autoCorrect="off" spellcheck={false}
           placeholder="Search history…"

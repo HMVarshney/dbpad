@@ -89,7 +89,7 @@ export function ContextMenu() {
             role="menuitem"
             disabled={item.disabled}
             title={item.title}
-            class="block w-full px-3 py-1 text-left hover:bg-selection disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-fg"
+            class="block w-[calc(100%-8px)] mx-1 rounded px-2 py-1 text-left hover:bg-selection disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-fg"
             onClick={() => { closeContextMenu(); item.onSelect(); }}
           >
             {item.label}

@@ -18,8 +18,9 @@ import { isSelectable } from "./quoting";
 import { connectionMenuItems, consoleMenuItems, databaseOrSchemaMenuItems, objectMenuItems, redisKeyMenuItems } from "./menus";
 import { RedisKeyBadge } from "./RedisKeyBadge";
 import { formatTtlCompact } from "../redis/redisValues";
+import { EngineTile } from "../EngineTile";
 
-export const TREE_ROW_HEIGHT = 24;
+export const TREE_ROW_HEIGHT = 28;
 const INDENT_PX = 12;
 
 type ObjectRow = Extract<ExplorerRow, { type: "object" }>;
@@ -52,8 +53,8 @@ function ConnectionRowContent(
   const stop = (clickEvent: MouseEvent, action: () => void) => { clickEvent.stopPropagation(); action(); };
   return (
     <>
-      <span class="h-2 w-2 shrink-0 rounded-full bg-fg-muted/60" style={{ backgroundColor: profileColor(profile) }} />
-      <span class="truncate">{profile.name}</span>
+      <EngineTile profile={profile} />
+      <span class="truncate font-medium">{profile.name}</span>
       {databaseCount && (
         <button
           class="shrink-0 text-[11px] text-fg-muted hover:text-fg hover:underline" data-testid="database-count"
@@ -146,7 +147,7 @@ function RowContent({ row, onSetPassword }: { row: ExplorerRow; onSetPassword: (
     case "section":
       return (
         <>
-          <span class="truncate text-[10px] font-semibold uppercase tracking-wider text-fg-muted">{row.label}</span>
+          <span class="truncate text-[12px] font-semibold text-fg-muted">{row.label}</span>
           <Muted>{String(row.count)}</Muted>
         </>
       );
@@ -462,7 +463,7 @@ export function ExplorerTree({ onSetPassword, rows = explorerRows.value, testId 
                 data-profile={row.type === "connection" ? rowLabelForTest(row) : undefined}
                 data-profile-id={row.type === "connection" ? row.profileId : undefined}
                 title={rowTitle(row)}
-                class={`group absolute left-1 right-1 top-0 flex items-center gap-1.5 whitespace-nowrap rounded pr-2 ${
+                class={`group absolute left-2 right-1 top-0 flex items-center gap-1.5 whitespace-nowrap rounded pr-2 ${
                   isSelected ? "bg-selection" : row.type === "section" ? "" : "cursor-pointer hover:bg-bg-3"
                 }`}
                 style={{

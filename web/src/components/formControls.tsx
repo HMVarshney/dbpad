@@ -1,6 +1,6 @@
 import type { ComponentChildren } from "preact";
 
-export const INPUT_CLASS = "w-full rounded border border-control bg-field px-2 py-1 outline-none focus:border-accent focus:ring-1 focus:ring-accent disabled:opacity-60";
+export const INPUT_CLASS = "w-full rounded border border-control bg-field px-2.5 py-1.5 outline-none focus:border-accent focus:ring-1 focus:ring-accent disabled:opacity-60";
 export const PRIMARY_BUTTON_CLASS = "btn-primary";
 export const DANGER_BUTTON_CLASS = "btn-danger";
 
@@ -37,5 +37,45 @@ export function SummaryTable({ lines, testId }: { lines: { label: string; value:
         </>
       ))}
     </dl>
+  );
+}
+
+/** One choice out of a few, as a segmented bar of native radio buttons. */
+export function ChoiceBar<Value extends string>(props: {
+  label: string; name: string; value: Value; options: readonly { value: Value; label: string; danger?: boolean }[];
+  onChange: (value: Value) => void; hint?: string;
+}) {
+  return (
+    <div class="flex flex-col gap-1" role="radiogroup" aria-label={props.label}>
+      <span class="text-fg-muted">{props.label}</span>
+      <div class="flex h-[30px] gap-0.5 rounded-lg border border-control bg-field p-0.5">
+        {props.options.map((option) => (
+          <label key={option.value} class={`choice-segment flex flex-1 cursor-pointer items-center justify-center whitespace-nowrap rounded px-2 text-fg-muted transition-colors ${option.danger ? "choice-danger" : ""}`}>
+            <input
+              type="radio" class="sr-only" name={props.name} value={option.value} checked={props.value === option.value}
+              onChange={() => props.onChange(option.value)}
+            />
+            {option.label}
+          </label>
+        ))}
+      </div>
+      {props.hint && <span class="text-[12px] text-fg-muted">{props.hint}</span>}
+    </div>
+  );
+}
+
+/** An on/off setting: a native checkbox drawn as a switch, with a line on what it does. */
+export function SwitchRow(props: { name: string; label: string; hint: string; checked: boolean; onChange: (checked: boolean) => void }) {
+  return (
+    <label class="flex cursor-pointer items-center justify-between gap-3">
+      <span class="min-w-0">
+        <span class="block">{props.label}</span>
+        <span class="block text-[12px] text-fg-muted">{props.hint}</span>
+      </span>
+      <input
+        type="checkbox" role="switch" class="switch" name={props.name} checked={props.checked}
+        onChange={(changeEvent) => props.onChange(changeEvent.currentTarget.checked)}
+      />
+    </label>
   );
 }

@@ -31,10 +31,9 @@ function tabMenuItems(editorTab: EditorTab, startRename: () => void) {
   ];
 }
 
-/** The active tab is underlined; a coloured (e.g. prod) connection keeps its colour, faintly on inactive tabs too. */
-function tabUnderline(isActive: boolean, tabColor: string | undefined): string {
-  if (isActive) return tabColor ?? "rgb(var(--accent))";
-  return tabColor ? `color-mix(in srgb, ${tabColor} 35%, transparent)` : "transparent";
+/** The icon carries the connection's colour (red for prod) on every tab, so a prod tab is recognisable at a glance. */
+function tabIconColor(isActive: boolean, tabColor: string | undefined): string {
+  return tabColor ?? (isActive ? "rgb(var(--link))" : "rgb(var(--fg-muted))");
 }
 
 interface RenameDraft { tabId: string; draft: string; problem: string }
@@ -54,7 +53,7 @@ export function TabBar() {
   const tableLabels = tableTabLabels(tableIdentities(editorTabs.value), (profileId) => findProfile(profileId)?.name ?? profileId);
   return (
     <div
-      class="tab-strip flex h-9 shrink-0 items-end overflow-x-auto border-b border-line bg-bg-0"
+      class="tab-strip flex h-10 shrink-0 items-center gap-1 overflow-x-auto"
       onWheel={(wheelEvent) => {
         // a plain mouse wheel only scrolls vertically; turn it into sideways tab scrolling
         if (wheelEvent.deltaX !== 0) return;
@@ -76,10 +75,9 @@ export function TabBar() {
         return (
           <div
             key={editorTab.id}
-            class={`group flex h-full max-w-[280px] shrink-0 cursor-pointer items-center gap-1.5 px-3 pt-[3px] ${
-              isActive ? "text-fg" : "text-fg-muted hover:bg-bg-3/60"
+            class={`tab-pill group relative flex h-[30px] max-w-[280px] shrink-0 cursor-pointer items-center gap-1.5 pl-2.5 pr-1.5 ${
+              isActive ? "text-fg" : "text-fg-muted hover:bg-bg-3"
             }`}
-            style={{ borderBottom: `3px solid ${tabUnderline(isActive, tabColor)}` }}
             title={tooltip}
             data-testid="tab"
             aria-selected={isActive}
@@ -90,7 +88,7 @@ export function TabBar() {
               editorTab, () => setRenaming({ tabId: editorTab.id, draft: editorTab.title, problem: "" }),
             ))}
           >
-            <KindIcon size={13} class="shrink-0 text-fg-muted" data-testid="tab-icon" />
+            <KindIcon size={13} class="shrink-0" style={{ color: tabIconColor(isActive, tabColor) }} data-testid="tab-icon" />
             {isTable && editorTab.table && editorTab.table.schema !== "" && (
               <span class="-mr-1.5 max-w-[80px] truncate text-fg-muted" data-testid="tab-schema">{editorTab.table.schema}.</span>
             )}

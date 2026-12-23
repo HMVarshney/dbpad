@@ -21,7 +21,7 @@ import { KindIcon } from "./KindIcon";
 import { objectMenuItems, redisKeyMenuItems } from "./menus";
 import { isSelectable } from "./quoting";
 
-const RESULT_ROW_HEIGHT = 22;
+const RESULT_ROW_HEIGHT = 26;
 let searchInputElement: HTMLInputElement | null = null;
 
 /** Cmd+Shift+F / Cmd+O. */
@@ -81,13 +81,13 @@ export function SearchBox({ profile }: { profile: Profile }) {
 
   const clearQuery = () => { setSearchQuery(profile.id, ""); searchInputElement?.focus(); };
   return (
-    <div class="flex shrink-0 items-center gap-1 border-b border-line px-2 py-1.5">
+    <div class="flex shrink-0 items-center gap-1 px-2 pb-2 pt-0.5">
       <div class="relative flex min-w-0 flex-1 items-center">
-        <Search size={12} class="pointer-events-none absolute left-1.5 text-fg-muted" />
+        <Search size={12} class="pointer-events-none absolute left-2 text-fg-muted" />
         <input
           ref={(inputElement) => { searchInputElement = inputElement; }}
           data-testid="explorer-search"
-          class="w-full text-ellipsis rounded border border-control bg-field py-0.5 pl-6 pr-6 text-fg outline-none focus:border-accent focus:ring-1 focus:ring-accent"
+          class="w-full text-ellipsis rounded border border-control bg-field py-1 pl-7 pr-6 text-fg outline-none focus:border-accent focus:ring-1 focus:ring-accent"
           placeholder={`Search ${profile.name}`} title={`Search ${profile.name} (${modifierLabel}${shiftLabel}F)`}
           value={query}
           spellcheck={false}
@@ -109,7 +109,7 @@ export function SearchBox({ profile }: { profile: Profile }) {
       {isRedis && (
         <select
           data-testid="search-database"
-          class="max-w-[40%] rounded border border-control bg-field px-1 py-0.5 text-fg"
+          class="max-w-[40%] rounded border border-control bg-field px-1.5 py-1 text-fg"
           title="Search in database"
           value={redisDatabase}
           onChange={(changeEvent) => setSearchDatabase(profile.id, changeEvent.currentTarget.value)}
@@ -122,7 +122,7 @@ export function SearchBox({ profile }: { profile: Profile }) {
       {profile.kind === "postgres" && (
         <select
           data-testid="search-database"
-          class="max-w-[40%] rounded border border-control bg-field px-1 py-0.5 text-fg"
+          class="max-w-[40%] rounded border border-control bg-field px-1.5 py-1 text-fg"
           title="Search in database"
           value={scopeDatabase}
           onChange={(changeEvent) => setSearchDatabase(profile.id, changeEvent.currentTarget.value)}

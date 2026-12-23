@@ -23,17 +23,17 @@ export function RedisToolbar({ editorTab, active }: { editorTab: EditorTab; acti
   const currentDatabase = editorTab.database || profile?.database || "0";
   const databaseCount = Math.max(redisDatabaseCount(editorTab.profileId), Number(currentDatabase) + 1);
   return (
-    <div class="flex h-8 shrink-0 items-center gap-1 border-b border-line bg-bg-1 px-2" data-testid="redis-toolbar">
-      <button class="btn" disabled={running} data-testid="redis-run" onClick={() => void runRedisAtCursor(editorTab)} title={`Run the current line (${modifierLabel}Enter)`}>
-        <Play size={14} class="text-success" /> Run
+    <div class="flex h-11 shrink-0 items-center gap-1 border-b border-line px-2" data-testid="redis-toolbar">
+      <button class="btn-primary mr-1" disabled={running} data-testid="redis-run" onClick={() => void runRedisAtCursor(editorTab)} title={`Run the current line (${modifierLabel}Enter)`}>
+        <Play size={12} fill="currentColor" /> Run
       </button>
       <button class="btn" disabled={running} data-testid="redis-run-all" onClick={() => void runRedisAll(editorTab)} title="Run every line that does not start with #">
-        <PlayCircle size={14} class="text-success" /> Run all
+        <PlayCircle size={14} class="text-link" /> Run all
       </button>
       <label class="ml-2 flex items-center gap-1 text-fg-muted">
         Database
         <select
-          data-testid="redis-database-selector" class="max-w-[200px] rounded border border-control bg-field px-1 py-0.5 text-fg" value={currentDatabase}
+          data-testid="redis-database-selector" class="max-w-[200px] rounded border border-control bg-field px-1.5 py-1 text-fg" value={currentDatabase}
           onChange={(changeEvent) => changeRedisConsoleDatabase(editorTab, changeEvent.currentTarget.value)}
         >
           {Array.from({ length: databaseCount }, (_unused, databaseIndex) => (
@@ -109,7 +109,7 @@ export function RedisOutput({ editorTab }: { editorTab: EditorTab }) {
   }
   return (
     <div class="flex h-full flex-col" data-testid="redis-output">
-      <div class="flex h-7 shrink-0 items-center border-b border-line bg-bg-0 px-3 text-fg-muted">
+      <div class="flex h-8 shrink-0 items-center border-b border-line px-3 text-fg-muted">
         <span>Output</span>
         <span class="flex-1" />
         <button class="btn !py-0" data-testid="redis-clear-output" onClick={() => clearRedisOutput(editorTab.id)}><Trash2 size={12} /> Clear</button>

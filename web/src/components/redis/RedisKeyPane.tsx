@@ -293,7 +293,7 @@ export function RedisKeyPane({ editorTab, active }: { editorTab: EditorTab; acti
   const resultTab = state.resultTab.value;
   const profile = findProfile(editorTab.profileId);
   return (
-    <div class="min-h-0 flex-1 flex-col" style={{ display: active ? "flex" : "none" }} data-testid="redis-key-pane">
+    <div class="pane min-h-0 flex-1 flex-col overflow-hidden" style={{ display: active ? "flex" : "none" }} data-testid="redis-key-pane">
       <KeyHeader editorTab={editorTab} detail={detail} />
       {status === "idle" && (
         <div class="flex flex-1 items-center justify-center">
