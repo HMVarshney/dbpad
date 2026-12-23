@@ -2,7 +2,7 @@ import { connectionForm, deleteConnection } from "../../state/profiles";
 import { consolePicker, renameConsoleDialog } from "../../state/consoleDialogs";
 import { deleteSavedConsole } from "../../state/consoles";
 import {
-  canOpenAsTable, copyText, databaseSelections, deleteRedisKey, openRedisKey, insertNameAtCursor, knownDatabaseInfos, openConnectionTab, openConsoleFromList, openDatabasePicker, openObjectInNewTab,
+  canOpenAsTable, copyConnectionUrl, copyText, databaseSelections, deleteRedisKey, openRedisKey, insertNameAtCursor, knownDatabaseInfos, openConnectionTab, openConsoleFromList, openDatabasePicker, openObjectInNewTab,
   openQueryTabHere, quotedNameOf, refreshConnection, refreshNode, showDefinition, type ExplorerObjectTarget,
 } from "../../state/explorer";
 import { activityDialog, exportDumpDialog, restoreDialog, toolsDialog } from "../../state/dumpDialogs";
@@ -115,6 +115,8 @@ export function connectionMenuItems(profile: Profile): ContextMenuItem[] {
     });
     items.push({ label: "Postgres tools…", onSelect: () => { toolsDialog.value = true; } });
   }
+  items.push({ label: "Copy URL", separatorBefore: true, onSelect: () => { void copyConnectionUrl(profile, false); } });
+  if (profile.hasPassword) items.push({ label: "Copy URL with password", onSelect: () => { void copyConnectionUrl(profile, true); } });
   items.push(isShared
     ? { label: "View", separatorBefore: true, onSelect: () => { connectionForm.value = { profile }; } }
     : { label: "Edit", separatorBefore: true, onSelect: () => { connectionForm.value = { profile }; } });

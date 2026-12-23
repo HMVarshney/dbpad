@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseConnectionUrl } from "./connectionUrl";
+import { buildConnectionUrl, parseConnectionUrl } from "./connectionUrl";
 
 describe("parseConnectionUrl", () => {
   it("splits a plain redis URL", () => {
@@ -20,5 +20,25 @@ describe("parseConnectionUrl", () => {
   it("ignores plain host names and unknown schemes", () => {
     expect(parseConnectionUrl("cache.redis.example.internal")).toBeUndefined();
     expect(parseConnectionUrl("http://example.com")).toBeUndefined();
+  });
+});
+
+describe("buildConnectionUrl", () => {
+  const base = { kind: "postgres" as const, host: "db.example.internal", port: 5432, database: "app", user: "me", tls: true };
+  it("survives being pasted back, whatever the password holds", () => {
+    const password = "p@ss:w/rd?#%'(é";
+    expect(parseConnectionUrl(buildConnectionUrl(base, password))).toEqual({
+      kind: "postgres", host: base.host, portText: "5432", user: "me", password, database: "app", tls: true,
+    });
+    expect(parseConnectionUrl(buildConnectionUrl({ ...base, kind: "redis", host: "::1", port: 6379, user: "", database: "2" }, password))).toEqual({
+      kind: "redis", host: "::1", portText: "6379", user: "", password, database: "2", tls: true,
+    });
+  });
+  it("leaves out what is not set", () => {
+    expect(buildConnectionUrl({ ...base, port: 0, tls: false })).toBe("postgres://me@db.example.internal/app");
+  });
+  it("names ClickHouse by its protocol", () => {
+    expect(buildConnectionUrl({ ...base, kind: "clickhouse", port: 8443, protocol: "http" })).toBe("https://me@db.example.internal:8443/app");
+    expect(buildConnectionUrl({ ...base, kind: "clickhouse", port: 9440, protocol: "native" })).toBe("clickhouse://me@db.example.internal:9440/app?secure=true");
   });
 });

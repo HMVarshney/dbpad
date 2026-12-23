@@ -53,6 +53,7 @@ const profiles = [
   ...(process.argv.includes("--shared") ? [sharedProfile] : []),
 ];
 const savedPasswords = new Map();
+let clipboardText = "";
 let lastProfileBody = null;
 let nextProfileNumber = 1;
 const history = [];
@@ -155,6 +156,9 @@ http.createServer(async (request, response) => {
     return sendJson(response, 200, existingProfile);
   }
   if (url.pathname === "/dev/last-profile-body") return sendJson(response, 200, lastProfileBody);
+  if (url.pathname.endsWith("/password") && request.method === "GET") return sendJson(response, 200, { password: savedPasswords.get(url.pathname.split("/")[3]) ?? "mock-p@ss" });
+  if (url.pathname === "/api/clipboard") { clipboardText = body.text; response.writeHead(204); return response.end(); }
+  if (url.pathname === "/dev/clipboard") return sendJson(response, 200, { text: clipboardText });
   if (url.pathname.endsWith("/password")) { const passwordProfile = profiles.find((candidate) => url.pathname.includes(candidate.id)); passwordProfile.hasPassword = true; savedPasswords.set(passwordProfile.id, body.password); response.writeHead(204); return response.end(); }
   if (url.pathname === "/api/statements") {
     const statements = splitStatements(body.sql);

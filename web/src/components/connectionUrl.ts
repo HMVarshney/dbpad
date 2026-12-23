@@ -48,3 +48,18 @@ export function parseConnectionUrl(text: string): ConnectionUrlFields | undefine
     tls: schemeInfo.tls || ["require", "verify-ca", "verify-full"].includes(sslMode),
   };
 }
+
+/** The connection as a URL other tools accept; the reverse of `parseConnectionUrl` for Postgres and Redis. */
+export function buildConnectionUrl(
+  connection: Pick<ProfileInput, "kind" | "host" | "port" | "database" | "user" | "tls" | "protocol">, password = "",
+): string {
+  const { kind, port, tls } = connection;
+  const isNative = connection.protocol === "native";
+  const scheme = kind === "postgres" ? "postgres" : kind === "redis" ? (tls ? "rediss" : "redis")
+    : isNative ? "clickhouse" : tls ? "https" : "http";
+  const encode = (text: string) => encodeURIComponent(text).replace(/[!'()*]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
+  const login = connection.user || password ? `${encode(connection.user)}${password ? `:${encode(password)}` : ""}@` : "";
+  const host = connection.host.includes(":") ? `[${connection.host}]` : connection.host;
+  const query = !tls ? "" : kind === "postgres" ? "?sslmode=require" : scheme === "clickhouse" ? "?secure=true" : "";
+  return `${scheme}://${login}${host}${port ? `:${port}` : ""}${connection.database ? `/${encode(connection.database)}` : ""}${query}`;
+}

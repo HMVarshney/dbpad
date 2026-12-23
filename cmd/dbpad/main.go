@@ -119,6 +119,7 @@ func run() error {
 		},
 		Settings:     settings.NewStore(filepath.Join(*dataDirectory, "settings.yaml")),
 		Dialogs:      dialogs,
+		SetClipboard: func(text string) bool { return dialogs.app.Clipboard.SetText(text) },
 		Jobs:         jobRegistry,
 		Runner:       manager,
 		Schemas:      manager,

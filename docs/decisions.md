@@ -177,3 +177,11 @@ Hard-to-reverse decisions, oldest first. Append only; format and rules: the deci
 - **By:** user (Int UI); AI (one system, own components), accepted by user
 - **Replaces:** none
 - **Check:** `web/src/themeUsage.test.ts` (no fixed colours in components, every colour has a light and a dark value).
+
+## 2026-12-23 — A saved password can be shown and copied
+- **Decision:** The connection form can show a saved password, and a connection can be copied as a URL with or without it. The UI asks Go for the password only on that click.
+- **Why:** People need to reuse a connection in another tool; the owner of the Mac can already read the entry in Keychain Access.
+- **Rejected:** Sending passwords with the profile list (every screen would hold them).
+- **By:** user
+- **Replaces:** none
+- **Check:** `TestPasswordEndpoint` (the profile list never contains a password).

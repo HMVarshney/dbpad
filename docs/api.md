@@ -72,6 +72,8 @@ timestamps, UUIDs, hex `\x…` for binary), arrays and objects (JSON, ClickHouse
 | `PUT /api/profiles/{id}` | `ProfileInput & { password?: string }` | `200 Profile`. `password` omitted = keep stored, `""` = delete, other = replace. Closes the profile's open sessions (open transactions roll back). `403` for shared profiles (read-only in the app), `404`, `400` |
 | `DELETE /api/profiles/{id}` | — | `204`. Closes its sessions and deletes the Keychain password. `403` shared, `404` |
 | `POST /api/profiles/test` | `ProfileInput & { id?: string, password?: string }` | `200 TestResult` (connection failures are `ok:false`, not an HTTP error; `400` only for invalid settings). Opens, pings, closes; 10 s timeout. With `id` and no `password`, the stored Keychain password is used. Nothing is saved |
+| `GET /api/profiles/{id}/password` | — | `200 { password }` (`""` when none, `Cache-Control: no-store`). Only for an explicit "show" or "copy URL with password" |
+| `POST /api/clipboard` | `{ text }` | `204`; copies natively (the web view refuses a copy after a Keychain prompt). `503` without a window |
 | `PUT /api/profiles/{id}/password` | `{ password: string }` | `204` (stored in the Keychain; empty string deletes) |
 | `POST /api/statements` | `{ sql: string, kind: Kind, offset?: number }` | `{ statements: Statement[], current?: Statement }` (`current` = statement at `offset`) |
 | `POST /api/query` | `RunRequest` | **NDJSON stream** (see below) |

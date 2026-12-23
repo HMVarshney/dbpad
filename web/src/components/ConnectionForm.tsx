@@ -1,5 +1,7 @@
 import { parseConnectionUrl } from "./connectionUrl";
 import { useState } from "preact/hooks";
+import { fetchProfilePassword } from "../api";
+import { copyConnectionUrl } from "../state/explorer";
 import { AlertTriangle, Check, CircleCheck, CircleX, Eye, EyeOff, Link2, Loader2, X } from "lucide-preact";
 import { connectionSectionOf } from "./explorer/flatten";
 import type { ConnectionEnvironment, ConnectionTestResult, Profile, ProfileInput, ProfileSubmission } from "../types";
@@ -112,6 +114,7 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
   const [errorMessage, setErrorMessage] = useState("");
   const [testResult, setTestResult] = useState<ConnectionTestResult | null>(null);
   const [passwordVisible, setPasswordVisible] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [urlProblem, setUrlProblem] = useState("");
 
   const setValue = <FieldName extends keyof FormValues>(fieldName: FieldName, fieldValue: FormValues[FieldName]) => {
@@ -137,6 +140,19 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
     setTestResult(null);
     setUrlProblem("");
     return true;
+  };
+
+  const togglePassword = async () => {
+    if (!passwordVisible && editedProfile?.hasPassword && formValues.password === "") {
+      try {
+        const savedPassword = await fetchProfilePassword(editedProfile.id);
+        setFormValues((previousValues) => ({ ...previousValues, password: previousValues.password || savedPassword }));
+      } catch (requestError) {
+        setErrorMessage(requestError instanceof Error ? requestError.message : String(requestError));
+        return;
+      }
+    }
+    setPasswordVisible(!passwordVisible);
   };
 
   const setProduction = (isProduction: boolean) => {
@@ -291,14 +307,14 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
                   name="password" {...(passwordVisible ? { type: "text" as const } : { type: "password" as const })} class={`${INPUT_CLASS} !pr-8`} autoComplete="off"
                   value={formValues.password}
                   disabled={formValues.removePassword}
-                  placeholder={isEditing ? "unchanged" : ""}
+                  placeholder={editedProfile?.hasPassword ? "saved" : ""}
                   onInput={(inputEvent) => setValue("password", inputEvent.currentTarget.value)}
                 />
               </Field>
               <button
                 type="button" class="btn absolute bottom-[5px] right-1 !p-1 text-fg-muted" aria-pressed={passwordVisible}
                 aria-label={passwordVisible ? "Hide password" : "Show password"} title={passwordVisible ? "Hide password" : "Show password"}
-                onClick={() => setPasswordVisible(!passwordVisible)}
+                onClick={() => void togglePassword()}
               >{passwordVisible ? <EyeOff size={13} /> : <Eye size={13} />}</button>
             </div>
             <div class="col-span-6 -mt-1 flex items-center justify-between gap-3 text-[12px] text-fg-muted">
@@ -388,6 +404,12 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
 
         <div class="mt-4 flex items-center justify-end gap-2">
           <button type="button" class="btn-secondary" disabled={testing || saving} onClick={() => void runTest()}>Test connection</button>
+          {editedProfile && (
+            <button
+              type="button" class="btn-secondary" title="Copies the saved connection" data-testid="copy-url"
+              onClick={() => void copyConnectionUrl(editedProfile, editedProfile.hasPassword).then(setCopied)}
+            >{copied ? "Copied" : editedProfile.hasPassword ? "Copy URL with password" : "Copy URL"}</button>
+          )}
           <span class="flex-1" />
           <button type="button" class="btn-secondary" onClick={onClose}>{isReadOnlyView ? "Close" : "Cancel"}</button>
           {!isReadOnlyView && (

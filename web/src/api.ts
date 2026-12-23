@@ -45,6 +45,14 @@ export async function fetchProfiles(): Promise<Profile[]> {
   return profilesResponse.profiles;
 }
 
+export async function fetchProfilePassword(profileId: string): Promise<string> {
+  return (await getJson<{ password: string }>(`api/profiles/${encodeURIComponent(profileId)}/password`)).password;
+}
+
+export function setClipboard(text: string): Promise<void> {
+  return requestJson("POST", "api/clipboard", { text });
+}
+
 export function setProfilePassword(profileId: string, password: string): Promise<void> {
   return requestJson("PUT", `api/profiles/${encodeURIComponent(profileId)}/password`, { password });
 }
