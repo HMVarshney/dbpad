@@ -165,24 +165,35 @@ export function tableTabTooltip(profileName: string, database: string, table: Pi
 /** How many unpinned result tabs a console keeps; older ones are dropped when a new run adds one. */
 export const MAX_KEPT_RESULT_TABS = 10;
 
+/** Cells those results may hold together (100,000 rows x 20 columns). */
+export const MAX_KEPT_RESULT_CELLS = 2_000_000;
+
 export interface ResultTabSummary {
   id: string;
   pinned: boolean;
   running: boolean;
   /** Unsaved row edits; such a tab is never dropped silently. */
   pendingChanges: number;
+  /** Loaded rows x columns. */
+  cells: number;
 }
 
-/** The oldest unpinned, finished result tabs to drop so that at most `limit` unpinned ones remain (never `keepId`). */
-export function resultTabsToDrop(results: readonly ResultTabSummary[], keepId: string, limit: number = MAX_KEPT_RESULT_TABS): string[] {
-  const unpinnedCount = results.filter((result) => !result.pinned).length;
-  let excess = unpinnedCount - limit;
+/** Oldest droppable results beyond either limit; never `keepId`, nor the one before it for size alone. */
+export function resultTabsToDrop(
+  results: readonly ResultTabSummary[], keepId: string, limit: number = MAX_KEPT_RESULT_TABS, cellLimit: number = MAX_KEPT_RESULT_CELLS,
+): string[] {
+  const unpinned = results.filter((result) => !result.pinned);
+  const latestOtherId = results.filter((result) => result.id !== keepId).at(-1)?.id;
+  let excess = unpinned.length - limit;
+  let excessCells = unpinned.reduce((total, result) => total + result.cells, 0) - cellLimit;
   const dropped: string[] = [];
   for (const result of results) {
-    if (excess <= 0) break;
+    if (excess <= 0 && excessCells <= 0) break;
     if (result.pinned || result.running || result.pendingChanges > 0 || result.id === keepId) continue;
+    if (excess <= 0 && (result.cells === 0 || result.id === latestOtherId)) continue;
     dropped.push(result.id);
     excess -= 1;
+    excessCells -= result.cells;
   }
   return dropped;
 }
