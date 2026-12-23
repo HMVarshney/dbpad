@@ -1,7 +1,7 @@
 import { computed, effect, signal } from "@preact/signals";
 import {
   ApiError, applyRedisEdit, describeObject, fetchDatabases, fetchDefinition, fetchObjects, fetchRedisDatabases, fetchRedisKeys,
-  fetchSchemas, refreshIndex, refreshListing,
+  fetchSchemas, refreshIndex, refreshListing, searchObjects,
 } from "../api";
 import {
   connectionKey, consolesRootKey, databaseKey, flattenConsoles, flattenExplorer, groupIdForKind, groupKey, GLOBAL_FUNCTIONS_GROUP_ID,
@@ -16,7 +16,7 @@ import {
 } from "../components/explorer/databaseSelection";
 import type {
   ConsoleInfo, DatabaseInfo, DatabasesResult, ObjectKind, ObjectRef, ObjectsResult, Profile, RedisDatabasesResult, RedisType,
-  SchemaObject, SearchHit,
+  SchemaObject, SchemasResult, SearchHit,
 } from "../types";
 import { editorViewFor } from "./editorRegistry";
 import { alertDialog, confirmDialog, typedConfirmDialog } from "./dialogs";
@@ -129,6 +129,34 @@ function ensureDescription(profileId: string, database: string, schema: string, 
   const identityKey = objectKey(profileId, database, schema, object);
   const objectRef: ObjectRef = { database, schema, kind: object.kind, name: object.name, arguments: object.arguments };
   return load(descriptionDataKey(identityKey), profileId, identityKey, () => describeObject(profileId, objectRef), force);
+}
+
+/** Names of a Postgres database's schemas; empty when they could not be read. */
+export async function cachedSchemaNames(profileId: string, database: string): Promise<string[]> {
+  await ensureSchemas(profileId, database);
+  const state = entries.peek().get(schemasDataKey(profileId, database))?.state as Loadable<SchemasResult> | undefined;
+  return state?.status === "loaded" ? state.value.schemas.map((schema) => schema.name) : [];
+}
+
+/** Objects of one schema (ClickHouse: database, `schema` ""); a listing cut at its limit is searched for `prefix` instead. */
+export async function objectsForCompletion(
+  profileId: string, database: string, schema: string, prefix: string, isStale: () => boolean,
+): Promise<{ objects: SchemaObject[]; complete: boolean }> {
+  await ensureObjects(profileId, database, schema);
+  const state = entries.peek().get(objectsDataKey(profileId, database, schema))?.state as Loadable<ObjectsResult> | undefined;
+  if (state?.status !== "loaded") return { objects: [], complete: false };
+  if (state.value.truncated && prefix) {
+    const scope = schema ? undefined : { all: false, names: [database] };
+    const search = () => searchObjects(profileId, `${schema || database}.${prefix}`, database, scope, new AbortController().signal).catch(() => undefined);
+    let found = await search();
+    // the first search of a ClickHouse database builds its name index
+    for (let attempt = 0; attempt < 10 && found?.indexState === "building" && found.results.length === 0 && !isStale(); attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      found = await search();
+    }
+    return { objects: found?.results.filter((hit) => hit.schema === (schema || database)) ?? [], complete: false };
+  }
+  return { objects: state.value.schemas.flatMap((node) => (node.global ? [] : node.objects)), complete: !state.value.truncated };
 }
 
 // ---------- Redis data (databases with key counts; the keys of an expanded database, page by page) ----------
