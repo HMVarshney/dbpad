@@ -16,7 +16,7 @@ import {
 } from "../components/explorer/databaseSelection";
 import type {
   ConsoleInfo, DatabaseInfo, DatabasesResult, ObjectKind, ObjectRef, ObjectsResult, Profile, RedisDatabasesResult, RedisType,
-  SchemaObject, SearchHit,
+  SchemaObject, SchemasResult, SearchHit,
 } from "../types";
 import { editorViewFor } from "./editorRegistry";
 import { alertDialog, confirmDialog, typedConfirmDialog } from "./dialogs";
@@ -129,6 +129,20 @@ function ensureDescription(profileId: string, database: string, schema: string, 
   const identityKey = objectKey(profileId, database, schema, object);
   const objectRef: ObjectRef = { database, schema, kind: object.kind, name: object.name, arguments: object.arguments };
   return load(descriptionDataKey(identityKey), profileId, identityKey, () => describeObject(profileId, objectRef), force);
+}
+
+/** Names of a Postgres database's schemas; empty when they could not be read. */
+export async function cachedSchemaNames(profileId: string, database: string): Promise<string[]> {
+  await ensureSchemas(profileId, database);
+  const state = entries.peek().get(schemasDataKey(profileId, database))?.state as Loadable<SchemasResult> | undefined;
+  return state?.status === "loaded" ? state.value.schemas.map((schema) => schema.name) : [];
+}
+
+/** Objects of one schema (ClickHouse: database, `schema` ""); empty when they could not be read. */
+export async function cachedObjects(profileId: string, database: string, schema: string): Promise<SchemaObject[]> {
+  await ensureObjects(profileId, database, schema);
+  const state = entries.peek().get(objectsDataKey(profileId, database, schema))?.state as Loadable<ObjectsResult> | undefined;
+  return state?.status === "loaded" ? state.value.schemas.flatMap((node) => (node.global ? [] : node.objects)) : [];
 }
 
 // ---------- Redis data (databases with key counts; the keys of an expanded database, page by page) ----------

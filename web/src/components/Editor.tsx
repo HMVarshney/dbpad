@@ -12,6 +12,7 @@ import { updateTabSql, type EditorTab } from "../state/store";
 import { cancelRunning, runAll, runAtCursor } from "../state/runner";
 import { runRedisAll, runRedisAtCursor } from "../state/redisConsole";
 import { consoleTextChanged } from "../state/consoles";
+import { tableCompletionSource } from "../state/tableCompletion";
 import { runHighlightField } from "./editorHighlight";
 import { editorTheme } from "./editorTheme";
 
@@ -37,6 +38,7 @@ export function Editor({ editorTab, profileKind, active }: EditorProps) {
 
   useEffect(() => {
     let persistTimer: ReturnType<typeof setTimeout> | undefined;
+    const completeTables = tableCompletionSource(editorTab);
     const editorView = new EditorView({
       parent: containerRef.current!,
       state: EditorState.create({
@@ -53,6 +55,7 @@ export function Editor({ editorTab, profileKind, active }: EditorProps) {
           highlightSelectionMatches(),
           editorTheme,
           dialectCompartment.of(dialectFor(profileKind)),
+          EditorState.languageData.of(() => [{ autocomplete: completeTables }]),
           runHighlightField,
           Prec.highest(
             keymap.of([
