@@ -1,6 +1,6 @@
 import type {
   ActivityEntry, ConnectionTestResult, ConsoleConflict, ConsoleDocument, ConsoleInfo, DatabasesResult, EditRequest, ForeignKeys, EditResult, EditTarget, HistoryEntry, Kind, ObjectDefinition,
-  ObjectDescription, ObjectRef, ObjectsResult, Profile, ProfileSubmission, RunRequest, SchemasResult, SearchResult,
+  ObjectDescription, ObjectRef, ObjectsResult, Profile, ProfileSubmission, ReadEstimate, RunRequest, SchemasResult, SearchResult,
   Statement, StreamEvent, TestSubmission, DialogFilter, DumpInspection, ExportDataRequest, ExportDumpRequest, JobEvent, JobStartResult,
   RestoreRequest, ToolsResult, RedisCommandResult, RedisDatabasesResult, RedisEditRequest, RedisKeyDetail, RedisKeyPage,
   RedisValuePage,
@@ -178,6 +178,11 @@ export const OBJECTS_LIMIT = 20000;
 
 export function fetchDatabases(profileId: string): Promise<DatabasesResult> {
   return getJson(explorerPath(profileId, "databases"));
+}
+
+/** Rows a ClickHouse query would read, per table; nothing is run. */
+export async function estimateRead(profileId: string, database: string, sql: string): Promise<ReadEstimate[]> {
+  return (await requestJson<{ tables: ReadEstimate[] }>("POST", `api/profiles/${encodeURIComponent(profileId)}/estimate`, { database, sql })).tables;
 }
 
 export function fetchSchemas(profileId: string, database: string): Promise<SchemasResult> {

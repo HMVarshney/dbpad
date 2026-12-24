@@ -34,7 +34,7 @@ import { handleDumpRequest, handleFileWrite } from "./mock-dump.mjs";
 import { handleConsoleRequest } from "./mock-consoles.mjs";
 import { handleRedisRequest } from "./mock-redis.mjs";
 import { rowMatchesWhere } from "./mock-where.mjs";
-import { explorerLog, handleExplorerRequest, indexLog, refreshCounts, resetExplorerState } from "./mock-explorer.mjs";
+import { estimateFor, explorerLog, handleExplorerRequest, indexLog, refreshCounts, resetExplorerState } from "./mock-explorer.mjs";
 
 const PORT = Number(process.env.PORT ?? process.env.DBPAD_PORT ?? 7457);
 const distDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "../dist");
@@ -128,6 +128,7 @@ http.createServer(async (request, response) => {
   }
   if (url.pathname === "/dev/foreign-key-requests") return sendJson(response, 200, foreignKeyRequests);
   if (await handleExplorerRequest(request, response, url, body, profiles, sendJson)) return;
+  if (/^\/api\/profiles\/[^/]+\/estimate$/.test(url.pathname)) return sendJson(response, 200, estimateFor(body.sql));
   if (url.pathname === "/api/profiles/test" && request.method === "POST") {
     if (body.host === "127.0.0.1") return sendJson(response, 200, { ok: true, serverVersion: body.kind === "clickhouse" ? "24.3.1" : body.kind === "redis" ? "7.2.4" : "16.2", latencyMs: 12, ...(body.kind === "clickhouse" ? { warning: "ClickHouse 24.3.1: dbpad targets 25.8" } : {}) });
     return sendJson(response, 200, { ok: false, message: "connection refused" });

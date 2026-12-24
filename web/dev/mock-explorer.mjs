@@ -224,6 +224,11 @@ function describeClickHouse(kind, database, name) {
 
 // ---------- routing ----------
 
+/** `POST /estimate`: a statement naming a "huge" table reads 3.2 billion rows. */
+export function estimateFor(sql) {
+  return { tables: [{ database: "default", table: "huge", rows: /huge/.test(sql) ? 3_200_000_000 : 8192 }] };
+}
+
 /** Returns true when the request was an explorer request (and has been answered). */
 export async function handleExplorerRequest(request, response, url, body, profiles, sendJson) {
   const match = /^\/api\/profiles\/([^/]+)\/(databases|schemas|objects|search|object|definition|refresh|index\/refresh)$/.exec(url.pathname);
