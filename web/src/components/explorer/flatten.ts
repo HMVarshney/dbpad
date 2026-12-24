@@ -86,6 +86,7 @@ export type ReloadTarget =
   | { type: "databases"; profileId: string }
   | { type: "schemas"; profileId: string; database: string }
   | { type: "consoles"; profileId: string }
+  | { type: "allObjects"; profileId: string; database: string; schema: string }
   | { type: "objects"; profileId: string; database: string; schema: string }
   | { type: "description"; profileId: string; database: string; schema: string; object: SchemaObject }
   | { type: "redisDatabases"; profileId: string }
@@ -384,7 +385,7 @@ function emitPostgresDatabase(context: FlattenContext, database: DatabaseInfo, d
       const shown = node?.objects.length ?? 0;
       context.rows.push({
         key: joinKey("trunc", key), depth: depth + 1, type: "status", statusKind: "note",
-        message: `showing first ${shown.toLocaleString("en-US")}`,
+        message: `showing first ${shown.toLocaleString("en-US")}`, reload: { ...reload, type: "allObjects" },
       });
     }
   }
@@ -402,6 +403,7 @@ function emitClickHouseDatabase(context: FlattenContext, database: DatabaseInfo,
     context.rows.push({
       key: joinKey("trunc", key), depth, type: "status", statusKind: "note",
       message: `showing first ${(node?.objects.length ?? 0).toLocaleString("en-US")}`,
+      reload: { type: "allObjects", profileId, database: database.name, schema: "" },
     });
   }
 }

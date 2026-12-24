@@ -125,7 +125,7 @@ func (manager *Manager) Schemas(ctx context.Context, profileID string, database 
 
 // Objects returns the cached objects of a schema (Postgres) or database
 // (ClickHouse), reading the server on a miss. The cache always holds up to
-// MaxObjectLimit objects; the request limit (default DefaultObjectLimit) is applied on the way out.
+// ListingObjectLimit objects; the request limit (default DefaultObjectLimit) is applied on the way out.
 // A live ClickHouse listing also refreshes that database's name-index slice.
 func (manager *Manager) Objects(ctx context.Context, profileID string, request ObjectsRequest) (ObjectsResult, error) {
 	profile, found := manager.profileByID(profileID)
@@ -141,7 +141,7 @@ func (manager *Manager) Objects(ctx context.Context, profileID string, request O
 	}
 	listing := listingName("objects", request.IncludeSystem)
 	var result ObjectsResult
-	if cachedAt, hit := manager.cachedListing(ctx, profileID, database, schema, listing, &result); hit {
+	if cachedAt, hit := manager.cachedListing(ctx, profileID, database, schema, listing, &result); hit && !(result.Truncated && request.Limit > objectCount(result)) {
 		result.CachedAt = cachedAt
 		return limitObjects(result, request.Limit), nil
 	}
@@ -150,7 +150,8 @@ func (manager *Manager) Objects(ctx context.Context, profileID string, request O
 		return ObjectsResult{}, err
 	}
 	liveRequest := request
-	liveRequest.Limit = MaxObjectLimit
+	liveRequest.Limit = max(request.Limit, ListingObjectLimit)
+	result = ObjectsResult{}
 	result, err = schemaSource.ListObjects(ctx, liveRequest)
 	if err != nil {
 		return ObjectsResult{}, err
@@ -161,6 +162,16 @@ func (manager *Manager) Objects(ctx context.Context, profileID string, request O
 		manager.noteListing(profileID, database, result.Schemas[0].Objects)
 	}
 	return limitObjects(result, request.Limit), nil
+}
+
+func objectCount(result ObjectsResult) int {
+	count := 0
+	for _, node := range result.Schemas {
+		if !node.Global {
+			count += len(node.Objects)
+		}
+	}
+	return count
 }
 
 // limitObjects cuts a result to limit objects (0 = DefaultObjectLimit).

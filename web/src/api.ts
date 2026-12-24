@@ -175,6 +175,8 @@ async function getJson<ResponseBody>(path: string, abortSignal?: AbortSignal): P
 
 /** Largest listing the server returns (docs/api.md); the explorer virtualizes it. */
 export const OBJECTS_LIMIT = 20000;
+/** The server's maximum: "Load all" in the tree. */
+export const ALL_OBJECTS_LIMIT = 200000;
 
 export function fetchDatabases(profileId: string): Promise<DatabasesResult> {
   return getJson(explorerPath(profileId, "databases"));
@@ -184,9 +186,9 @@ export function fetchSchemas(profileId: string, database: string): Promise<Schem
   return getJson(explorerPath(profileId, "schemas", { database: database || undefined }));
 }
 
-export function fetchObjects(profileId: string, database: string, schema: string): Promise<ObjectsResult> {
+export function fetchObjects(profileId: string, database: string, schema: string, limit = OBJECTS_LIMIT): Promise<ObjectsResult> {
   return getJson(explorerPath(profileId, "objects", {
-    database: database || undefined, schema: schema || undefined, limit: String(OBJECTS_LIMIT),
+    database: database || undefined, schema: schema || undefined, limit: String(limit),
   }));
 }
 

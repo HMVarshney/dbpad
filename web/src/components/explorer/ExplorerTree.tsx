@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { ChevronDown, ChevronRight, Copy, Eye, FileText, KeyRound, Lock, Pencil, RefreshCw, SquareTerminal, Trash2 } from "lucide-preact";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
@@ -13,7 +13,7 @@ import type { Profile } from "../../types";
 import { showContextMenu } from "./ContextMenu";
 import { compactCount, formatAge } from "./format";
 import { DatabaseIcon, KindIcon, SchemaIcon } from "./KindIcon";
-import type { ExplorerRow } from "./flatten";
+import type { ExplorerRow, ReloadTarget } from "./flatten";
 import { isSelectable } from "./quoting";
 import { connectionMenuItems, consoleMenuItems, databaseOrSchemaMenuItems, objectMenuItems, redisKeyMenuItems } from "./menus";
 import { RedisKeyBadge } from "./RedisKeyBadge";
@@ -304,8 +304,27 @@ function RowContent({ row, onSetPassword }: { row: ExplorerRow; onSetPassword: (
           </>
         );
       }
-      return <span class="truncate text-fg-muted">{row.message}</span>;
+      return (
+        <>
+          <span class="truncate text-fg-muted">{row.message}</span>
+          {row.reload && <LoadAllLink key={row.key} reload={row.reload} />}
+        </>
+      );
   }
+}
+
+function LoadAllLink({ reload }: { reload: ReloadTarget }) {
+  const [loading, setLoading] = useState(false);
+  return (
+    <button
+      class="shrink-0 text-link hover:underline disabled:text-fg-muted" data-testid="load-all" disabled={loading}
+      onClick={(clickEvent) => {
+        clickEvent.stopPropagation();
+        setLoading(true);
+        void reloadTarget(reload).finally(() => setLoading(false));
+      }}
+    >{loading ? "loading…" : "Load all"}</button>
+  );
 }
 
 function rowLabelForTest(row: ExplorerRow): string {

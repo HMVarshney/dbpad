@@ -289,7 +289,7 @@ interface ObjectDefinition { sql: string; approximate: boolean }
   Default off.
 - **`/objects`**: Postgres requires `schema` (a schema is loaded when expanded; use `/schemas` for the list and counts).
   ClickHouse requires `database` (`schema` is ignored) and returns that database's node, plus (when any exist) a
-  `global` node `{ name: "", global: true }` with the user-defined functions. `limit` defaults to 5000 (max 20000);
+  `global` node `{ name: "", global: true }` with the user-defined functions. `limit` defaults to 5000 (max 200000; above 20000 only for the tree's "Load all");
   `truncated: true` when more existed. Tables, views, materialized views and dictionaries (by engine) are in the same
   list; ClickHouse objects carry `engine` and `comment` only (no rows/bytes: those force per-table work).
 - **`/search`**: `q` required. Case-insensitive substring match on the object name; when `q` contains a dot,

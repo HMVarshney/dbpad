@@ -1,8 +1,8 @@
 import { computed, effect, signal } from "@preact/signals";
 import {
-  ApiError, applyRedisEdit, describeObject, fetchDatabases, fetchDefinition, fetchObjects, fetchProfilePassword, fetchRedisDatabases,
+  ALL_OBJECTS_LIMIT, ApiError, applyRedisEdit, describeObject, fetchDatabases, fetchDefinition, fetchObjects, fetchProfilePassword, fetchRedisDatabases,
   fetchRedisKeys, setClipboard,
-  fetchSchemas, refreshIndex, refreshListing, searchObjects,
+  fetchSchemas, OBJECTS_LIMIT, refreshIndex, refreshListing, searchObjects,
 } from "../api";
 import {
   connectionKey, consolesRootKey, databaseKey, flattenConsoles, flattenExplorer, groupIdForKind, groupKey, GLOBAL_FUNCTIONS_GROUP_ID,
@@ -130,10 +130,10 @@ function ensureSchemas(profileId: string, database: string, force = false): Prom
   return load(schemasDataKey(profileId, database), profileId, databaseKey(profileId, database), () => fetchSchemas(profileId, database), force);
 }
 
-function ensureObjects(profileId: string, database: string, schema: string, force = false): Promise<void> {
+function ensureObjects(profileId: string, database: string, schema: string, force = false, limit?: number): Promise<void> {
   const kind = findProfile(profileId)?.kind;
   const nodeKey = kind === "clickhouse" ? databaseKey(profileId, database) : schemaKey(profileId, database, schema);
-  return load(objectsDataKey(profileId, database, schema), profileId, nodeKey, () => fetchObjects(profileId, database, schema), force);
+  return load(objectsDataKey(profileId, database, schema), profileId, nodeKey, () => fetchObjects(profileId, database, schema, limit), force);
 }
 
 function ensureDescription(profileId: string, database: string, schema: string, object: SchemaObject, force = false): Promise<void> {
@@ -171,7 +171,9 @@ export async function objectsForCompletion(
   await ensureObjects(profileId, database, schema, shouldRetry(objectsDataKey(profileId, database, schema)));
   const state = entries.peek().get(objectsDataKey(profileId, database, schema))?.state as Loadable<ObjectsResult> | undefined;
   if (state?.status !== "loaded") return { objects: [], complete: false };
-  if (state.value.truncated && prefix) {
+  // a very long list is searched on the server too: building that many suggestions is slow
+  const isLong = state.value.truncated || state.value.schemas.some((node) => node.objects.length > OBJECTS_LIMIT);
+  if (isLong && prefix) {
     const scope = schema ? undefined : { all: false, names: [database] };
     const search = () => searchObjects(profileId, `${schema || database}.${prefix}`, database, scope, new AbortController().signal).catch(() => undefined);
     let found = await search();
@@ -265,6 +267,7 @@ export function reloadTarget(target: ReloadTarget): Promise<void> {
     case "redisDatabases": return ensureRedisDatabases(target.profileId, true);
     case "redisKeys": return ensureRedisKeys(target.profileId, target.database, true);
     case "schemas": return ensureSchemas(target.profileId, target.database, true);
+    case "allObjects": return ensureObjects(target.profileId, target.database, target.schema, true, ALL_OBJECTS_LIMIT);
     case "objects": return ensureObjects(target.profileId, target.database, target.schema, true);
     case "description": return ensureDescription(target.profileId, target.database, target.schema, target.object, true);
   }
