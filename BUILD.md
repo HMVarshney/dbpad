@@ -13,7 +13,8 @@ macOS only (Wails + system WebKit, cgo).
 
 DuckDB (S3 connections) is linked in from prebuilt libraries that `go` downloads with the other modules; it adds about
 70 MB per architecture to the app. Its S3 extension (`httpfs`) is not part of that: DuckDB downloads it into
-`~/Library/Application Support/dbpad/duckdb-extensions` the first time an S3 connection runs a statement.
+`~/Library/Application Support/dbpad/duckdb-extensions` the first time an S3 connection runs a statement. The S3 tests need it
+too: without internet, run them with `DBPAD_SKIP_DUCKDB_TESTS=1`, which skips the DuckDB half.
 
 ## Build
 

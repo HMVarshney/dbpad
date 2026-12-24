@@ -8,8 +8,8 @@ export interface ImportLine {
   problem?: string;
 }
 
-const URL_IN_LINE = /[a-z]+:\/\/[^\s"'`]+/i;
-const LINE_NAME = /^\s*(?:export\s+)?([\w. -]+?)\s*[=:]\s*["'`]?[a-z]+:\/\//i;
+const URL_IN_LINE = /[a-z][a-z0-9]*:\/\/[^\s"'`]+/i;
+const LINE_NAME = /^\s*(?:export\s+)?([\w. -]+?)\s*[=:]\s*["'`]?[a-z][a-z0-9]*:\/\//i;
 const LOOKS_PRODUCTION = /(^|[^a-z])prod(uction)?([^a-z]|$)/i;
 
 type Target = Pick<Profile, "kind" | "host" | "port" | "database" | "user">;
@@ -42,11 +42,12 @@ export function parseImportList(text: string, existing: readonly Profile[]): Imp
     if (/^\s*(#|$)/.test(line)) return [];
     const urlText = URL_IN_LINE.exec(line)?.[0];
     const fields = urlText ? parseConnectionUrl(urlText) : undefined;
-    if (!fields) return [{ label: `Line ${index + 1}`, problem: "Not a Postgres, ClickHouse or Redis URL" }];
+    if (!fields) return [{ label: `Line ${index + 1}`, problem: "Not a Postgres, ClickHouse, Redis or S3 URL" }];
     const wanted = fields.name || LINE_NAME.exec(line)?.[1] || (fields.kind === "redis"
       ? [fields.host, fields.database].filter(Boolean).join("/") : [fields.database, fields.host].filter(Boolean).join(" @ "));
     const submission = submissionFromUrl(fields, uniqueName(wanted));
-    if (submission.port > 65535 || submission.port < 1) return [{ label: wanted, problem: "The port is not valid" }];
+    if (submission.kind === "s3") submission.readOnly = true;
+    else if (submission.port > 65535 || submission.port < 1) return [{ label: wanted, problem: "The port is not valid" }];
     if (submission.kind === "redis" && !/^\d*$/.test(submission.database)) return [{ label: wanted, problem: "A Redis database is a number" }];
     if (known.some((target) => sameTarget(target, submission))) return [{ label: wanted, problem: "You already have this connection" }];
     known.push(submission);

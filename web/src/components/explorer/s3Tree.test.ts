@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseConnectionUrl, buildConnectionUrl } from "../connectionUrl";
+import { parseImportList } from "../importUrls";
 import { connectionKey, fileKey, flattenExplorer, type ExplorerDataReader, type FileListing, type Loadable } from "./flatten";
 
 const loaded = <Value>(value: Value): Loadable<Value> => ({ status: "loaded", value });
@@ -8,6 +9,11 @@ describe("S3 connections", () => {
   it("reads an s3:// address as bucket and folder", () => {
     expect(parseConnectionUrl("s3://my-bucket/backups/scraping/")).toMatchObject({ kind: "s3", database: "my-bucket/backups/scraping", host: "" });
     expect(buildConnectionUrl({ kind: "s3", host: "", port: 0, database: "my-bucket/backups", user: "", tls: false })).toBe("s3://my-bucket/backups");
+  });
+
+  it("imports an s3:// line, which has no port", () => {
+    const [line] = parseImportList("backups = s3://my-bucket/backups", []);
+    expect(line.submission).toMatchObject({ kind: "s3", database: "my-bucket/backups", port: 0, readOnly: true });
   });
 
   it("lists folders, files and a Parquet file's columns in the tree", () => {

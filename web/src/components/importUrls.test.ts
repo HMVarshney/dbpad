@@ -25,6 +25,6 @@ describe("parseImportList", () => {
     expect(lines.map((line) => line.problem ?? line.submission?.name)).toEqual(["You already have this connection", "app 2", "You already have this connection"]);
   });
   it("never shows the text of a line it cannot read", () => {
-    expect(read("mysql://me:secret@db/x")).toEqual([{ label: "Line 1", problem: "Not a Postgres, ClickHouse or Redis URL" }]);
+    expect(read("mysql://me:secret@db/x")).toEqual([{ label: "Line 1", problem: "Not a Postgres, ClickHouse, Redis or S3 URL" }]);
   });
 });

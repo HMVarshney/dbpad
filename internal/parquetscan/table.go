@@ -3,6 +3,7 @@ package parquetscan
 import (
 	"container/list"
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -68,6 +69,9 @@ func (cache *Cache) get(ctx context.Context, store Store, file File, stats *Stat
 	if found {
 		select {
 		case <-entry.ready:
+			if entry.err != nil && ctx.Err() == nil && (errors.Is(entry.err, context.Canceled) || errors.Is(entry.err, context.DeadlineExceeded)) {
+				return cache.get(ctx, store, file, stats) // the query that was opening it gave up; this one has not
+			}
 			return entry.meta, entry.err
 		case <-ctx.Done():
 			return nil, ctx.Err()
@@ -298,10 +302,7 @@ func (part *filePart) excluded(rowGroup parquet.RowGroup, specs []*columnSpec) b
 		nulls := chunk.NullCount()
 		switch fact.Op {
 		case sqlengine.PredIsNull:
-			if bounded && nulls == 0 {
-				return true
-			}
-			continue
+			continue // a null count of 0 can also mean the writer did not record one
 		case sqlengine.PredNotNull:
 			if nulls == rowGroup.NumRows() {
 				return true
