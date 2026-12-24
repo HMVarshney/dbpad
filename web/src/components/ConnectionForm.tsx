@@ -1,4 +1,4 @@
-import { parseConnectionUrl } from "./connectionUrl";
+import { defaultPort, parseConnectionUrl } from "./connectionUrl";
 import { useState } from "preact/hooks";
 import { fetchProfilePassword } from "../api";
 import { copyConnectionUrl } from "../state/explorer";
@@ -6,7 +6,7 @@ import { AlertTriangle, Check, CircleCheck, CircleX, Eye, EyeOff, Link2, Loader2
 import { connectionSectionOf } from "./explorer/flatten";
 import type { ConnectionEnvironment, ConnectionTestResult, Profile, ProfileInput, ProfileSubmission } from "../types";
 import {
-  createConnection, testConnection, updateConnection, type ConnectionFormRequest,
+  createConnection, importUrlsOpen, testConnection, updateConnection, type ConnectionFormRequest,
 } from "../state/profiles";
 import { ENGINES } from "./EngineTile";
 import { ChoiceBar, Field, INPUT_CLASS, SwitchRow } from "./formControls";
@@ -17,14 +17,6 @@ const COLOR_SWATCHES = ["#ef4444", "#f59e0b", "#22c55e", "#06b6d4", "#4c8dff", "
 type ConnectionKind = ProfileInput["kind"];
 const ENGINE_KINDS: readonly ConnectionKind[] = ["postgres", "clickhouse", "redis"];
 type ClickHouseProtocol = "http" | "native";
-
-/** The port the server will use when the field is left empty. */
-export function defaultPort(kind: ConnectionKind, protocol: ClickHouseProtocol, tls: boolean): number {
-  if (kind === "postgres") return 5432;
-  if (kind === "redis") return 6379;
-  if (protocol === "native") return tls ? 9440 : 9000;
-  return tls ? 8443 : 8123;
-}
 
 interface FormValues {
   name: string;
@@ -136,6 +128,9 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
       password: urlFields.password || previousValues.password,
       database: urlFields.database || (urlFields.kind === previousValues.kind ? previousValues.database : ""),
       tls: urlFields.tls,
+      protocol: urlFields.protocol ?? previousValues.protocol,
+      name: previousValues.name || urlFields.name || "",
+      ...(urlFields.environment === "prod" ? { prod: true, readOnly: true } : urlFields.environment ? { environment: urlFields.environment } : {}),
     }));
     setTestResult(null);
     setUrlProblem("");
@@ -230,23 +225,27 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
             })}
           </div>
 
-          {!isEditing && formValues.kind !== "clickhouse" && (
+          {!isEditing && (
             <div>
               <div class="relative flex items-center">
                 <Link2 size={14} class="pointer-events-none absolute left-2.5 text-fg-muted" />
                 <input
                   autoCapitalize="off" autoCorrect="off" spellcheck={false} autoComplete="off"
                   name="connectionUrl" aria-label="Connection URL" class={`${INPUT_CLASS} !pl-8`} value=""
-                  placeholder={`Have a ${isRedis ? "redis://" : "postgres://"} URL? Paste it to fill in the fields`}
+                  placeholder={`Have a ${isRedis ? "redis" : formValues.kind === "clickhouse" ? "clickhouse" : "postgres"}:// URL? Paste it to fill in the fields`}
                   onInput={(inputEvent) => {
                     const input = inputEvent.currentTarget;
                     const applied = applyConnectionUrl(input.value);
-                    setUrlProblem(applied || input.value === "" ? "" : "That is not a postgres:// or redis:// URL.");
+                    setUrlProblem(applied || input.value === "" ? "" : "That is not a Postgres, ClickHouse or Redis URL.");
                     // the URL can hold a password
                     if (applied) input.value = "";
                   }}
                 />
               </div>
+              <button
+                type="button" class="mt-1 text-[12px] text-link hover:underline" data-testid="import-several"
+                onClick={() => { onClose(); importUrlsOpen.value = true; }}
+              >Have several? Import a list</button>
               {urlProblem && <p class="m-0 mt-1 text-[12px] text-warning" data-testid="url-problem">{urlProblem}</p>}
             </div>
           )}

@@ -23,7 +23,8 @@ import { RedisKeyPane } from "./components/redis/RedisKeyPane";
 import {
   activeTab, editorTabs, historyOpen, profilesLoaded,
 } from "./state/store";
-import { connectionForm, reloadProfiles } from "./state/profiles";
+import { ImportUrlsDialog } from "./components/ImportUrlsDialog";
+import { connectionForm, importUrlsOpen, reloadProfiles } from "./state/profiles";
 import { closeTab, openTabForCurrentProfile } from "./state/tabActions";
 
 export function App() {
@@ -81,6 +82,7 @@ export function App() {
       {exportDumpDialog.value && <ExportDumpDialog {...exportDumpDialog.value} />}
       {exportDataDialog.value && <ExportDataDialog source={exportDataDialog.value} />}
       {toolsDialog.value && <ToolsDialog />}
+      {importUrlsOpen.value && <ImportUrlsDialog />}
       <JobPanel />
       {connectionForm.value &&<ConnectionForm request={connectionForm.value} onClose={() => { connectionForm.value = null; }} />}
     </div>

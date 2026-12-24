@@ -37,6 +37,13 @@ describe("buildConnectionUrl", () => {
   it("leaves out what is not set", () => {
     expect(buildConnectionUrl({ ...base, port: 0, tls: false })).toBe("postgres://me@db.example.internal/app");
   });
+  it("reads its own ClickHouse URLs back", () => {
+    for (const [port, protocol] of [[8443, "http"], [9440, "native"]] as const) {
+      expect(parseConnectionUrl(buildConnectionUrl({ ...base, kind: "clickhouse", port, protocol }, "p@ss"))).toEqual({
+        kind: "clickhouse", host: base.host, portText: String(port), user: "me", password: "p@ss", database: "app", tls: true, protocol,
+      });
+    }
+  });
   it("names ClickHouse by its protocol", () => {
     expect(buildConnectionUrl({ ...base, kind: "clickhouse", port: 8443, protocol: "http" })).toBe("https://me@db.example.internal:8443/app");
     expect(buildConnectionUrl({ ...base, kind: "clickhouse", port: 9440, protocol: "native" })).toBe("clickhouse://me@db.example.internal:9440/app?secure=true");
