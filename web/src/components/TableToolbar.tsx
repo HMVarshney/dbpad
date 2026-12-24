@@ -1,7 +1,7 @@
 import { History, RefreshCw, Square } from "lucide-preact";
 import { showDefinition } from "../state/explorer";
 import { cancelRunning, runTableTab } from "../state/runner";
-import { historyOpen, runtimeFor, type EditorTab, type ResultTab } from "../state/store";
+import { findProfile, historyOpen, runtimeFor, type EditorTab, type ResultTab } from "../state/store";
 import { EditButtons, ExportButton } from "./EditToolbar";
 import type { GridSelection } from "./gridSelection";
 import { GridSettingsMenu } from "./GridSettingsMenu";
@@ -57,7 +57,7 @@ export function TableToolbar({ editorTab, resultTab, selection }: TableToolbarPr
           TX
         </span>
       )}
-      {tableSpec && (
+      {tableSpec && findProfile(editorTab.profileId)?.kind !== "s3" && (
         <button
           class="ml-1 rounded px-1.5 py-0.5 text-[12px] text-fg-muted hover:bg-bg-3 hover:text-fg" data-testid="table-ddl" title="Show DDL"
           onClick={() => void showDefinition({

@@ -37,3 +37,8 @@
 
 ## Redis
 - Redis: go-redis, single server, one client per database index, SCAN never KEYS; read-only = read allowlist; destructive commands and prod edits need a typed confirmation, enforced server-side. (2026-12-19)
+
+## S3
+- S3 connections browse a bucket and query its Parquet files in place; DuckDB runs the SQL, dbpad's own Go engine is a per-connection experimental switch; a table name is a path under the connection's folder. (2026-12-24)
+- S3 connections can only read: one read statement at a time, DuckDB's local disk access off, credentials from the AWS SDK as a temporary DuckDB secret. (2026-12-24)
+

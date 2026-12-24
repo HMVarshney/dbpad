@@ -3,7 +3,7 @@ import type {
   ObjectDescription, ObjectRef, ObjectsResult, Profile, ProfileSubmission, ReadEstimate, RunRequest, SchemasResult, SearchResult,
   Statement, StreamEvent, TestSubmission, DialogFilter, DumpInspection, ExportDataRequest, ExportDumpRequest, JobEvent, JobStartResult,
   RestoreRequest, ToolsResult, RedisCommandResult, RedisDatabasesResult, RedisEditRequest, RedisKeyDetail, RedisKeyPage,
-  RedisValuePage,
+  RedisValuePage, FileDescription, FilePage,
 } from "./types";
 import { indexScopeParams, type IndexScope } from "./components/explorer/databaseSelection";
 
@@ -425,4 +425,26 @@ export async function applyRedisEdit(profileId: string, request: RedisEditReques
 /** One console command line. ApiError 428 = dangerous command: resend with `confirm` = the connection name. */
 export function runRedisCommand(profileId: string, databaseIndex: string, command: string, confirm?: string): Promise<RedisCommandResult> {
   return requestJson("POST", explorerPath(profileId, "redis/command"), { db: databaseIndex, command, confirm });
+}
+
+// ---------- S3 files ----------
+
+function filesPath(profileId: string, action: string, path: string, token = ""): string {
+  const query = new URLSearchParams({ path });
+  if (token) query.set("token", token);
+  return `api/profiles/${encodeURIComponent(profileId)}/files${action}?${query.toString()}`;
+}
+
+/** One page of a folder (`path` "" = the connection's folder). */
+export function fetchFiles(profileId: string, path: string, token = ""): Promise<FilePage> {
+  return requestJson("GET", filesPath(profileId, "", path, token));
+}
+
+export function describeFiles(profileId: string, path: string): Promise<FileDescription> {
+  return requestJson("GET", filesPath(profileId, "/describe", path));
+}
+
+/** Forgets the cached listings and file indexes of a connection. */
+export function refreshFiles(profileId: string): Promise<void> {
+  return requestJson("POST", `api/profiles/${encodeURIComponent(profileId)}/files/refresh`);
 }

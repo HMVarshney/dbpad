@@ -15,7 +15,7 @@ export function exportSourceFor(editorTab: EditorTab, resultTab: ResultTab, init
     tabId: editorTab.id,
     profileId: editorTab.profileId,
     database: editorTab.database,
-    kind: profile.kind,
+    kind: profile.kind === "clickhouse" ? "clickhouse" : "postgres",
     sql: resultTab.sql,
     columnNames: columns.map((column) => column.name),
     rows: resultTab.rows,

@@ -16,6 +16,8 @@ const (
 	KindPostgres   Kind = "postgres"
 	KindClickHouse Kind = "clickhouse"
 	KindRedis      Kind = "redis"
+	// KindS3 is a bucket (or a folder of one) whose Parquet files are queried in place.
+	KindS3 Kind = "s3"
 )
 
 // Capability is a feature a source kind supports; the UI shows only the
@@ -30,6 +32,8 @@ const (
 	CapabilityImport  Capability = "import"
 	// CapabilityKeyValue: keys, values and a command console (Redis).
 	CapabilityKeyValue Capability = "keyvalue"
+	// CapabilityFiles: folders and files to browse (S3).
+	CapabilityFiles Capability = "files"
 )
 
 // Profile describes how to reach one source. It never contains secrets:
@@ -50,6 +54,11 @@ type Profile struct {
 	Color    string `yaml:"color,omitempty" json:"color,omitempty"`
 	// Environment is the sidebar section for a non-prod profile: "dev", "local", or empty (guess from the host).
 	Environment string `yaml:"environment,omitempty" json:"environment,omitempty"`
+	// Region and AWSProfile are S3-only: the bucket's region ("" = find out) and the named AWS profile ("" = the default chain).
+	Region     string `yaml:"region,omitempty" json:"region,omitempty"`
+	AWSProfile string `yaml:"aws_profile,omitempty" json:"awsProfile,omitempty"`
+	// Engine is S3-only: "" runs statements in DuckDB, "dbpad" in dbpad's own experimental engine.
+	Engine string `yaml:"engine,omitempty" json:"engine,omitempty"`
 	// Origin is where the profile came from: "shared" or "personal".
 	Origin string `yaml:"-" json:"origin"`
 }

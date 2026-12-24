@@ -33,3 +33,12 @@ export function highlightMatch(text: string, query: string): HighlightedText {
     after: text.slice(matchIndex + needle.length),
   };
 }
+
+/** 1536 -> "1.5 KB", 3_400_000 -> "3.2 MB". */
+export function formatBytes(bytes: number): string {
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let amount = bytes;
+  let unit = 0;
+  while (amount >= 1024 && unit < units.length - 1) { amount /= 1024; unit += 1; }
+  return `${unit === 0 || amount >= 100 ? Math.round(amount) : amount.toFixed(1).replace(/\.0$/, "")} ${units[unit]}`;
+}

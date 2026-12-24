@@ -185,3 +185,20 @@ Hard-to-reverse decisions, oldest first. Append only; format and rules: the deci
 - **By:** user
 - **Replaces:** none
 - **Check:** `TestPasswordEndpoint` (the profile list never contains a password).
+
+## 2026-12-24 — S3 connections query Parquet files in place; DuckDB runs the SQL
+- **Decision:** An S3 connection is a bucket or a folder of one. The sidebar lists its folders and files; a Parquet file, or every Parquet file under a folder, opens as a table tab with the usual WHERE and ORDER BY bars, and consoles run SQL over them. A table name is a path under the connection's folder (`"scraping/dt=2026-01-01"`, `'scraping/*/part-*.parquet'`). Statements run in an in-memory DuckDB that reads the bucket through its `httpfs` extension. dbpad's own Go engine (`internal/sqlengine`, `internal/parquetscan`) is kept behind a per-connection switch, "dbpad engine (experimental)".
+- **Why:** Scraping backups are stored as Parquet and were tedious to read. DuckDB is the proven engine for this; the Go engine was written first and gives the same answers on the test files, but is young.
+- **Rejected:** ClickHouse's `s3()` function (the server needs access to the bucket and every read adds load to it); only the Go engine (not proven enough to be the default).
+- **By:** user (S3 explorer, SQL); repo owner (DuckDB as the default, the Go engine as experimental); AI (design)
+- **Replaces:** the S3 sketch under "Later: more sources" in `docs/design.md` for the parts built here
+- **Check:** `internal/source/s3files/source_test.go` (both engines against a stand-in S3), `internal/parquetscan/scan_test.go`, `internal/sqlengine/engine_test.go`.
+
+## 2026-12-24 — S3 connections can only read
+- **Decision:** On an S3 connection DuckDB accepts one statement at a time, and only one that starts with SELECT, WITH, FROM, VALUES, TABLE, DESCRIBE, SHOW, SUMMARIZE, EXPLAIN, PIVOT or UNPIVOT; an EXPLAIN or DESCRIBE that contains a changing command is refused too. DuckDB's access to the local disk is switched off after start-up, and its extension folder is dbpad's own. Credentials come from the AWS SDK (named profile, default chain or an access key whose secret is in the Keychain) and are handed to DuckDB as a temporary secret that is never written to disk or shown in an error.
+- **Why:** DuckDB itself can write (`COPY … TO 's3://…'`) and read local files; the safety rules of the app apply to this connection kind as well.
+- **Rejected:** Trusting the bucket's IAM policy alone (the same credentials are often allowed to write).
+- **By:** AI, following the existing safety rules
+- **Replaces:** none
+- **Check:** `TestErrorsSayWhatToDo` (COPY, EXPLAIN ANALYZE COPY, several statements and a local file read are refused).
+

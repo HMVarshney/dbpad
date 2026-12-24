@@ -47,6 +47,10 @@ type Input struct {
 	Color    string    `json:"color"`
 	// Environment is "dev", "local" or "" (guess from the host); Prod always wins in the sidebar.
 	Environment string `json:"environment"`
+	// Region and AWSProfile are S3-only.
+	Region     string `json:"region"`
+	AWSProfile string `json:"awsProfile"`
+	Engine     string `json:"engine"`
 }
 
 // Validate checks the settings that do not depend on other profiles.
@@ -54,9 +58,15 @@ func (input Input) Validate() error {
 	switch {
 	case strings.TrimSpace(input.Name) == "":
 		return &ValidationError{"name is required"}
-	case input.Kind != core.KindPostgres && input.Kind != core.KindClickHouse && input.Kind != core.KindRedis:
-		return &ValidationError{fmt.Sprintf("kind must be %q, %q or %q", core.KindPostgres, core.KindClickHouse, core.KindRedis)}
-	case strings.TrimSpace(input.Host) == "":
+	case input.Kind != core.KindPostgres && input.Kind != core.KindClickHouse && input.Kind != core.KindRedis && input.Kind != core.KindS3:
+		return &ValidationError{fmt.Sprintf("kind must be %q, %q, %q or %q", core.KindPostgres, core.KindClickHouse, core.KindRedis, core.KindS3)}
+	case input.Kind == core.KindS3 && strings.Trim(strings.TrimSpace(input.Database), "/") == "":
+		return &ValidationError{"bucket is required"}
+	case input.Kind != core.KindS3 && (input.Region != "" || input.AWSProfile != "" || input.Engine != ""):
+		return &ValidationError{"region, AWS profile and engine apply to S3 only"}
+	case input.Engine != "" && input.Engine != core.EngineExperimental:
+		return &ValidationError{fmt.Sprintf(`engine must be %q or empty`, core.EngineExperimental)}
+	case strings.TrimSpace(input.Host) == "" && input.Kind != core.KindS3:
 		return &ValidationError{"host is required"}
 	case input.Port < 0 || input.Port > 65535:
 		return &ValidationError{"port must be between 1 and 65535 (or 0 for the default)"}
@@ -102,6 +112,9 @@ func (input Input) ToProfile(profileID string, origin string) core.Profile {
 		Prod:        input.Prod,
 		Color:       input.Color,
 		Environment: input.Environment,
+		Region:      strings.TrimSpace(input.Region),
+		AWSProfile:  strings.TrimSpace(input.AWSProfile),
+		Engine:      input.Engine,
 		Origin:      origin,
 	}
 }

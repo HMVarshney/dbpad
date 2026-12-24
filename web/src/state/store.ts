@@ -184,6 +184,8 @@ export function openTab(profile: Profile, options: OpenTabOptions = {}): EditorT
 export interface OpenTableTabOptions {
   where?: string;
   orderBy?: string;
+  /** The tab's title when the table's name is too long for one (an S3 path). */
+  title?: string;
 }
 
 function sameTable(existingTab: EditorTab, profileId: string, database: string, table: Pick<TableSpec, "schema" | "name">): boolean {
@@ -210,7 +212,7 @@ export function openTableTab(
     id: crypto.randomUUID(),
     profileId: profile.id,
     database,
-    title: table.name,
+    title: options.title ?? table.name,
     kind: "table",
     table: {
       objectKind: table.objectKind, schema: table.schema, name: table.name,
