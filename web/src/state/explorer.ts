@@ -39,6 +39,7 @@ interface DataEntry {
   nodeKey: string;
   refetch: () => Promise<void>;
   promise: Promise<void>;
+  failedAt?: number;
 }
 
 const entries = signal<ReadonlyMap<string, DataEntry>>(new Map());
@@ -83,7 +84,7 @@ function load<Value>(
       if (entries.peek().get(key)?.promise !== promise) return;
       setEntry(key, {
         state: { status: "error", message: requestError instanceof Error ? requestError.message : String(requestError) },
-        profileId, nodeKey, refetch, promise,
+        profileId, nodeKey, refetch, promise, failedAt: Date.now(),
       });
     },
   );
@@ -91,6 +92,14 @@ function load<Value>(
     state: keepOldValue && existing ? existing.state : { status: "loading" }, profileId, nodeKey, refetch, promise,
   });
   return promise;
+}
+
+/** Typing asks for names again after a failure, but an unreachable server at most this often. */
+const COMPLETION_RETRY_MS = 5000;
+
+function shouldRetry(key: string): boolean {
+  const failedAt = entries.peek().get(key)?.failedAt;
+  return failedAt !== undefined && Date.now() - failedAt >= COMPLETION_RETRY_MS;
 }
 
 function stateOf<Value>(key: string): Loadable<Value> | undefined {
@@ -133,16 +142,24 @@ function ensureDescription(profileId: string, database: string, schema: string, 
   return load(descriptionDataKey(identityKey), profileId, identityKey, () => describeObject(profileId, objectRef), force);
 }
 
+/** Database names for completion. */
+export async function cachedDatabaseNames(profileId: string): Promise<string[]> {
+  await ensureDatabases(profileId, shouldRetry(databasesDataKey(profileId)));
+  return knownDatabaseInfos(profileId).map((info) => info.name);
+}
+
 /** Names of a Postgres database's schemas; empty when they could not be read. */
 export async function cachedSchemaNames(profileId: string, database: string): Promise<string[]> {
-  await ensureSchemas(profileId, database);
+  await ensureSchemas(profileId, database, shouldRetry(schemasDataKey(profileId, database)));
   const state = entries.peek().get(schemasDataKey(profileId, database))?.state as Loadable<SchemasResult> | undefined;
   return state?.status === "loaded" ? state.value.schemas.map((schema) => schema.name) : [];
 }
 
 /** Columns of one object (ClickHouse: `schema` is the database); empty when they could not be read. */
 export async function cachedColumns(profileId: string, database: string, schema: string, object: SchemaObject): Promise<DescribedColumn[]> {
-  await ensureDescription(profileId, database, schema, object);
+  await ensureDescription(
+    profileId, database, schema, object, shouldRetry(descriptionDataKey(objectKey(profileId, database, schema, object))),
+  );
   const state = entries.peek().get(descriptionDataKey(objectKey(profileId, database, schema, object)))?.state as Loadable<ObjectDescription> | undefined;
   return state?.status === "loaded" ? state.value.columns : [];
 }
@@ -151,7 +168,7 @@ export async function cachedColumns(profileId: string, database: string, schema:
 export async function objectsForCompletion(
   profileId: string, database: string, schema: string, prefix: string, isStale: () => boolean,
 ): Promise<{ objects: SchemaObject[]; complete: boolean }> {
-  await ensureObjects(profileId, database, schema);
+  await ensureObjects(profileId, database, schema, shouldRetry(objectsDataKey(profileId, database, schema)));
   const state = entries.peek().get(objectsDataKey(profileId, database, schema))?.state as Loadable<ObjectsResult> | undefined;
   if (state?.status !== "loaded") return { objects: [], complete: false };
   if (state.value.truncated && prefix) {

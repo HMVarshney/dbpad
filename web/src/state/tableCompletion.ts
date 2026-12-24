@@ -3,7 +3,7 @@ import type { Completion, CompletionContext, CompletionResult } from "@codemirro
 import { syntaxTree } from "@codemirror/language";
 import { tablesInStatement, type TableReference } from "../components/statementTables";
 import { columnOptions, completionTarget, schemaOptions, tableOptions, type CompletionTarget } from "../components/tableCompletion";
-import { cachedColumns, cachedSchemaNames, ensureDatabases, knownDatabaseInfos, objectsForCompletion } from "./explorer";
+import { cachedColumns, cachedDatabaseNames, cachedSchemaNames, objectsForCompletion } from "./explorer";
 import type { SqlDialect } from "../components/columnFilters";
 import { isDescribable } from "../components/explorer/quoting";
 import type { DescribedColumn } from "../types";
@@ -79,8 +79,7 @@ const NOTHING: Offer = { options: [], complete: true };
 async function clickHouseOptions(
   profileId: string, database: string, { qualifier, prefix }: CompletionTarget, boost: number, isStale: () => boolean,
 ): Promise<Offer> {
-  await ensureDatabases(profileId);
-  const databaseNames = knownDatabaseInfos(profileId).map((info) => info.name);
+  const databaseNames = await cachedDatabaseNames(profileId);
   // an unknown qualifier is a table alias
   if (qualifier && !databaseNames.includes(qualifier)) return NOTHING;
   const listed = qualifier || database;
