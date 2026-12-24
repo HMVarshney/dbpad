@@ -335,9 +335,18 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
                     onClick={() => void togglePassword()}
                   >{passwordVisible ? <EyeOff size={13} /> : <Eye size={13} />}</button>
                 </div>
-                <p class="col-span-6 m-0 -mt-1 text-[12px] text-fg-muted">
-                  Without an access key, dbpad uses the AWS login of this Mac (the profile above, or the default one). A secret is saved in your Keychain.
-                </p>
+                <div class="col-span-6 -mt-1 flex items-start justify-between gap-3 text-[12px] text-fg-muted">
+                  <span>Without an access key, dbpad uses the AWS login of this Mac (the profile above, or the default one). A secret is saved in your Keychain.</span>
+                  {isEditing && !isReadOnlyView && (
+                    <label class="flex shrink-0 items-center gap-1.5">
+                      <input
+                        type="checkbox" name="removePassword" checked={formValues.removePassword}
+                        onChange={(changeEvent) => setValue("removePassword", changeEvent.currentTarget.checked)}
+                      />
+                      Remove saved secret
+                    </label>
+                  )}
+                </div>
                 <div class="col-span-4">
                   <Field label="Custom endpoint (optional)">
                     <input

@@ -180,6 +180,9 @@ func readQuoted(source string, position int, quote byte, escapes bool) (text str
 	return "", position, false
 }
 
+// fromFunctions take FROM as part of their own syntax.
+var fromFunctions = map[string]bool{"extract": true, "substring": true, "trim": true, "position": true, "overlay": true}
+
 // QuotedTable is a quoted name or a text literal standing right after FROM or JOIN: Start..End is where it is written.
 type QuotedTable struct {
 	Start, End int
@@ -193,9 +196,23 @@ func QuotedTables(statement string) []QuotedTable {
 		return nil
 	}
 	var found []QuotedTable
+	// callers[depth] is the word before each open parenthesis: extract(… FROM 'text') names no table
+	var callers []string
 	for index := 1; index+1 < len(tokens); index++ {
 		previous, current, next := tokens[index-1], tokens[index], tokens[index+1]
+		if previous.kind == symbolToken && previous.text == "(" {
+			caller := ""
+			if index >= 2 && tokens[index-2].kind == wordToken {
+				caller = tokens[index-2].text
+			}
+			callers = append(callers, caller)
+		} else if previous.kind == symbolToken && previous.text == ")" && len(callers) > 0 {
+			callers = callers[:len(callers)-1]
+		}
 		if previous.kind != wordToken || previous.text != "from" && previous.text != "join" {
+			continue
+		}
+		if len(callers) > 0 && fromFunctions[callers[len(callers)-1]] {
 			continue
 		}
 		if current.kind != quotedToken && current.kind != stringToken || next.kind == symbolToken && (next.text == "." || next.text == "(") {

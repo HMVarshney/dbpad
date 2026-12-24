@@ -800,11 +800,17 @@ export function filePathInSql(path: string): string {
   return quoteIdentifier(path, "postgres");
 }
 
+/** The last part of a path; a folder's path ends with "/". */
+function fileTitle(path: string): string {
+  const trimmed = path.replace(/\/$/, "");
+  return trimmed.slice(trimmed.lastIndexOf("/") + 1);
+}
+
 /** Opens a Parquet file, or every Parquet file under a folder, as one table tab. */
 export function openFileTable(profileId: string, path: string): void {
   const profile = findProfile(profileId);
   if (!profile) return;
-  const title = path.slice(path.lastIndexOf("/") + 1) || profile.name;
+  const title = fileTitle(path) || profile.name;
   const { tab, created } = openTableTab(profile, profile.database, { objectKind: "table", schema: "", name: path }, { title });
   if (created) void runTableTab(tab);
 }
@@ -813,13 +819,13 @@ export function openFileTable(profileId: string, path: string): void {
 export function queryFile(profileId: string, path: string): void {
   const profile = findProfile(profileId);
   if (!profile) return;
-  openTab(profile, { sql: `SELECT *\nFROM ${filePathInSql(path)}\nLIMIT 100;\n`, title: path.slice(path.lastIndexOf("/") + 1) || profile.name });
+  openTab(profile, { sql: `SELECT *\nFROM ${filePathInSql(path)}\nLIMIT 100;\n`, title: fileTitle(path) || profile.name });
 }
 
 /** The s3:// address of a file or folder. */
 export function fileUrl(profileId: string, path: string): string {
   const root = findProfile(profileId)?.database ?? "";
-  return `s3://${root}${path ? `/${path}` : ""}`;
+  return `s3://${root}/${path}`;
 }
 
 export function insertTextAtCursor(text: string): void {

@@ -67,11 +67,10 @@ type resolved struct {
 
 // files resolves a name (under the connection's folder, or s3://…) to Parquet files: a file, a folder or a * pattern.
 func (source *Source) files(ctx context.Context, name string) (resolved, error) {
-	bucket, key := source.bucket, source.prefix+strings.Trim(name, "/")
+	bucket, key := source.bucket, source.prefix+name
 	if rest, absolute := strings.CutPrefix(name, "s3://"); absolute {
 		bucket, key, _ = strings.Cut(rest, "/")
 	}
-	key = strings.TrimSuffix(key, "/")
 	cacheKey := bucket + "\x00" + key
 	source.mutex.Lock()
 	cached, found := source.listings[cacheKey]
@@ -142,7 +141,9 @@ func (source *Source) resolve(ctx context.Context, bucket, key, name string) (fi
 		}
 		return []parquetscan.File{{Key: key, Size: aws.ToInt64(head.ContentLength), Version: aws.ToString(head.ETag)}}, nil
 	}
-	if isParquetName(key) {
+	// a name that ends with "/" is a folder as written; any other is a file or a folder
+	asFile := key != "" && !strings.HasSuffix(key, "/")
+	if asFile && isParquetName(key) {
 		files, err := single()
 		if err == nil {
 			return files, path.Dir(key) + "/", nil
@@ -151,9 +152,9 @@ func (source *Source) resolve(ctx context.Context, bucket, key, name string) (fi
 			return nil, "", err
 		}
 	}
-	folder := key + "/"
-	if key == "" {
-		folder = ""
+	folder := key
+	if asFile {
+		folder += "/"
 	}
 	listed, inGlacier, err := source.objects(ctx, bucket, folder, maxTableFiles)
 	if err != nil {
@@ -175,7 +176,7 @@ func (source *Source) resolve(ctx context.Context, bucket, key, name string) (fi
 	if len(files) == 0 {
 		files = others // some writers give their Parquet files no extension
 	}
-	if len(files) == 0 && key != "" {
+	if len(files) == 0 && asFile {
 		files, err := single()
 		if err == nil {
 			return files, path.Dir(key) + "/", nil

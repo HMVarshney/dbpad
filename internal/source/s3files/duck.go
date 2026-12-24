@@ -260,8 +260,10 @@ func (engine *duckEngine) query(ctx context.Context, statement string, rowCap in
 	statement = engine.located(ctx, statement)
 	if wrapKeywords[keyword] {
 		// DuckDB's driver builds the whole result before handing rows over, so the row cap has to be in the statement
-		trimmed := strings.TrimRight(strings.TrimSpace(statement), ";")
-		statement = fmt.Sprintf("SELECT * FROM (\n%s\n) LIMIT %d", trimmed, rowCap+1)
+		if parts := sqlsplit.Split(statement, sqlsplit.Postgres); len(parts) == 1 {
+			statement = parts[0].Text // without the ";" and whatever comment follows it
+		}
+		statement = fmt.Sprintf("SELECT * FROM (\n%s\n) LIMIT %d", statement, rowCap+1)
 	}
 	rows, err := database.QueryContext(ctx, statement)
 	if err != nil {

@@ -24,6 +24,8 @@ import (
 type fakeS3 struct {
 	root     string
 	requests atomic.Int64
+	// aliases are extra keys served from another key's file (names a disk cannot hold, such as one starting with "/").
+	aliases map[string]string
 }
 
 type listResult struct {
@@ -47,6 +49,9 @@ func (fake *fakeS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("list-type") == "2" {
 		fake.list(w, r)
 		return
+	}
+	if actual, isAlias := fake.aliases[key]; isAlias {
+		key = actual
 	}
 	content, err := os.ReadFile(filepath.Join(fake.root, filepath.FromSlash(key)))
 	if err != nil {
@@ -80,6 +85,9 @@ func (fake *fakeS3) list(w http.ResponseWriter, r *http.Request) {
 		}
 		return nil
 	})
+	for alias := range fake.aliases {
+		keys = append(keys, alias)
+	}
 	sort.Strings(keys)
 	result := listResult{}
 	seen := map[string]bool{}
@@ -94,7 +102,11 @@ func (fake *fakeS3) list(w http.ResponseWriter, r *http.Request) {
 			}
 			continue
 		}
-		info, _ := os.Stat(filepath.Join(fake.root, filepath.FromSlash(key)))
+		actual := key
+		if target, isAlias := fake.aliases[key]; isAlias {
+			actual = target
+		}
+		info, _ := os.Stat(filepath.Join(fake.root, filepath.FromSlash(actual)))
 		result.Contents = append(result.Contents, listObject{Key: key, LastModified: "2026-01-01T00:00:00.000Z", ETag: `"v1"`, Size: info.Size()})
 	}
 	w.Header().Set("Content-Type", "application/xml")
@@ -140,7 +152,7 @@ func (sink *collected) Rows(rows [][]any) error             { sink.rows = append
 
 func openFake(t *testing.T, engine string) (*Source, *fakeS3) {
 	t.Helper()
-	fake := &fakeS3{root: t.TempDir()}
+	fake := &fakeS3{root: t.TempDir(), aliases: map[string]string{"backups//odd.parquet": "backups/one.parquet"}}
 	writeSales(t, filepath.Join(fake.root, "backups", "sales", "dt=2026-01-01", "part-0.parquet"), 0, 2500)
 	writeSales(t, filepath.Join(fake.root, "backups", "sales", "dt=2026-01-02", "part-0.parquet"), 2500, 2500)
 	writeSales(t, filepath.Join(fake.root, "backups", "one.parquet"), 0, 10)
@@ -159,8 +171,11 @@ func openFake(t *testing.T, engine string) (*Source, *fakeS3) {
 	source := opened.(*Source)
 	if duck, isDuck := source.engine.(*duckEngine); isDuck {
 		_, done, err := duck.use(context.Background())
-		if err != nil {
+		if err != nil && os.Getenv("DBPAD_SKIP_DUCKDB_TESTS") != "" {
 			t.Skipf("DuckDB's S3 extension is not available here: %v", err)
+		}
+		if err != nil {
+			t.Fatalf("DuckDB could not start (set DBPAD_SKIP_DUCKDB_TESTS=1 to skip its tests without internet): %v", err)
 		}
 		done()
 	}
@@ -190,7 +205,7 @@ func browseAndQuery(t *testing.T, engine string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := fmt.Sprint(page.Entries); !strings.Contains(got, "{sales sales true") || !strings.Contains(got, "{one.parquet one.parquet false") {
+	if got := fmt.Sprint(page.Entries); !strings.Contains(got, "{sales sales/ true") || !strings.Contains(got, "{/ / true") || !strings.Contains(got, "{one.parquet one.parquet false") {
 		t.Errorf("root listing: %v", got)
 	}
 	description, err := source.DescribeFiles(context.Background(), "sales")
@@ -216,6 +231,19 @@ func browseAndQuery(t *testing.T, engine string) {
 	sink, _ = query(t, source, `select count(*) from 'sales/*/part-*.parquet'`, 1000)
 	if fmt.Sprint(sink.rows) != "[[5000]]" {
 		t.Errorf("pattern: %v", sink.rows)
+	}
+	// keys that start with "/" (a folder with an empty name)
+	if odd, err := source.ListFiles(context.Background(), "/", ""); err != nil || len(odd.Entries) != 1 || odd.Entries[0].Path != "/odd.parquet" {
+		t.Errorf("the / folder: %+v, %v", odd.Entries, err)
+	}
+	for _, name := range []string{`"/odd.parquet"`, `"/"`, `"sales/"`} {
+		want := "[[10]]"
+		if name == `"sales/"` {
+			want = "[[5000]]"
+		}
+		if sink, _ = query(t, source, `select count(*) from `+name, 1000); fmt.Sprint(sink.rows) != want {
+			t.Errorf("count of %s: %v, want %s", name, sink.rows, want)
+		}
 	}
 	// the filters the grid writes
 	sink, _ = query(t, source, "SELECT * FROM (\nSELECT * FROM \"sales\"\n) AS dbpad_result\nWHERE \"brand\"::text ILIKE '%OLT%' AND \"id\" IN (1, 4, 5)\nORDER BY 1 DESC", 1000)
@@ -265,5 +293,16 @@ func TestErrorsSayWhatToDo(t *testing.T) {
 				t.Errorf("engine %q: %s: got %v, want an error containing %q", engine, statement, err, want)
 			}
 		}
+	}
+}
+
+func TestSecretFollowsNewCredentials(t *testing.T) {
+	source, _ := openFake(t, "")
+	duck := source.engine.(*duckEngine)
+	duck.mutex.Lock()
+	duck.secretFor = "an older key" // as if the AWS login had been renewed since
+	duck.mutex.Unlock()
+	if sink, _ := query(t, source, `select count(*) from sales`, 10); fmt.Sprint(sink.rows) != "[[5000]]" {
+		t.Errorf("after new credentials: %v", sink.rows)
 	}
 }

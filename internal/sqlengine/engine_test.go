@@ -149,3 +149,14 @@ func TestRowCapStopsEarly(t *testing.T) {
 		t.Fatalf("got %q, %v", got, err)
 	}
 }
+
+func TestQuotedTables(t *testing.T) {
+	statement := `select extract(epoch from '2026-01-01 00:00:00.5'), trim(both from "x.y") from "a/b.parquet" t join 'c/*.parquet' u on true where (select 1 from "d.e") > 0`
+	var names []string
+	for _, table := range QuotedTables(statement) {
+		names = append(names, statement[table.Start:table.End])
+	}
+	if got := strings.Join(names, " "); got != `"a/b.parquet" 'c/*.parquet' "d.e"` {
+		t.Errorf("got %s", got)
+	}
+}

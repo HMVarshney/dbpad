@@ -138,7 +138,7 @@ function rowTitle(row: ExplorerRow): string | undefined {
   }
   if (row.type === "schema") return row.comment;
   if (row.type === "file") {
-    if (row.entry.folder) return `${row.entry.path}/`;
+    if (row.entry.folder) return row.entry.path;
     return [row.entry.path, formatBytes(row.entry.size), row.entry.modifiedAt ? `changed ${formatAge(row.entry.modifiedAt)}` : ""].filter(Boolean).join("\n");
   }
   if (row.type === "redisKey") {

@@ -245,9 +245,10 @@ func (source *Source) RefreshFiles() {
 }
 
 func (source *Source) ListFiles(ctx context.Context, folder string, pageToken string) (core.FilePage, error) {
-	prefix := source.prefix
-	if folder = strings.Trim(folder, "/"); folder != "" {
-		prefix += folder + "/"
+	// a folder's path ends with "/", so a folder literally named "" (keys that start with "/") stays reachable
+	prefix := source.prefix + folder
+	if folder != "" && !strings.HasSuffix(folder, "/") {
+		prefix += "/"
 	}
 	input := &s3.ListObjectsV2Input{Bucket: &source.bucket, Prefix: &prefix, Delimiter: aws.String("/")}
 	if pageToken != "" {
@@ -260,8 +261,12 @@ func (source *Source) ListFiles(ctx context.Context, folder string, pageToken st
 	page := core.FilePage{Entries: []core.FileEntry{}}
 	relative := func(key string) string { return strings.TrimPrefix(key, source.prefix) }
 	for _, common := range listed.CommonPrefixes {
-		path := strings.TrimSuffix(relative(aws.ToString(common.Prefix)), "/")
-		page.Entries = append(page.Entries, core.FileEntry{Name: path[strings.LastIndexByte(path, '/')+1:], Path: path, Folder: true})
+		path := relative(aws.ToString(common.Prefix))
+		name := strings.TrimSuffix(path, "/")
+		if name = name[strings.LastIndexByte(name, '/')+1:]; name == "" {
+			name = "/"
+		}
+		page.Entries = append(page.Entries, core.FileEntry{Name: name, Path: path, Folder: true})
 	}
 	for _, object := range listed.Contents {
 		key := aws.ToString(object.Key)
