@@ -1,5 +1,5 @@
 import type {
-  ConsoleInfo, DatabaseInfo, DatabasesResult, DescribedColumn, Kind, ObjectDescription, ObjectKind, ObjectsResult,
+  ConsoleInfo, DatabaseInfo, DatabasesResult, DescribedColumn, FileDescription, FileEntry, Kind, ObjectDescription, ObjectKind, ObjectsResult,
   RedisDatabasesResult, RedisKeyInfo, SchemaNode, SchemaObject, SchemasResult,
 } from "../../types";
 import { buildRedisKeyTree, defaultRedisDatabaseIndex, redisDatabaseEntries, type RedisFolder, type RedisKeyListing } from "./redisKeys";
@@ -26,6 +26,21 @@ export interface ExplorerDataReader {
   redisDatabases?(profileId: string): Loadable<RedisDatabasesResult> | undefined;
   /** Redis: the keys of one database loaded so far (`databaseIndex` is the index as text). */
   redisKeys?(profileId: string, databaseIndex: string): Loadable<RedisKeyListing> | undefined;
+  /** S3: the entries of one folder loaded so far (`folder` "" = the connection's folder). */
+  files?(profileId: string, folder: string): Loadable<FileListing> | undefined;
+  /** S3: the columns of a Parquet file. */
+  fileDescription?(profileId: string, path: string): Loadable<FileDescription> | undefined;
+}
+
+/** A folder's entries so far; `nextToken` = there are more pages. */
+export interface FileListing {
+  entries: FileEntry[];
+  nextToken?: string;
+  more?: { status: "loading" } | { status: "error"; message: string };
+}
+
+export function isParquetFile(name: string): boolean {
+  return /\.(parquet|parq|pq)$/i.test(name);
 }
 
 // ---------- node keys ----------
@@ -47,6 +62,8 @@ export const consoleKey = (profileId: string, consoleId: string): string => join
 export const redisFolderKey = (profileId: string, databaseIndex: string, prefix: string): string => joinKey("rf", profileId, databaseIndex, prefix);
 export const redisKeyNodeKey = (profileId: string, databaseIndex: string, key: string): string => joinKey("rk", profileId, databaseIndex, key);
 export const redisMoreKey = (profileId: string, databaseIndex: string): string => joinKey("rmore", profileId, databaseIndex);
+export const fileKey = (profileId: string, path: string): string => joinKey("file", profileId, path);
+export const fileMoreKey = (profileId: string, folder: string): string => joinKey("fmore", profileId, folder);
 
 export interface ObjectIdentity { kind: ObjectKind; name: string; arguments?: string }
 
@@ -90,7 +107,9 @@ export type ReloadTarget =
   | { type: "objects"; profileId: string; database: string; schema: string }
   | { type: "description"; profileId: string; database: string; schema: string; object: SchemaObject }
   | { type: "redisDatabases"; profileId: string }
-  | { type: "redisKeys"; profileId: string; database: string };
+  | { type: "redisKeys"; profileId: string; database: string }
+  | { type: "files"; profileId: string; folder: string }
+  | { type: "fileDescription"; profileId: string; path: string };
 
 export type ConnectionSectionId = "prod" | "dev" | "local";
 
@@ -111,6 +130,12 @@ export type ExplorerRow = { key: string; depth: number } & (
   | { type: "redisKey"; profileId: string; database: string; name: string; keyInfo: RedisKeyInfo }
   | {
     type: "redisMore"; profileId: string; database: string; loadedCount: number; totalCount?: number;
+    status: "idle" | "loading" | "error"; message?: string;
+  }
+  /** S3: a folder (expands to its entries) or a file (a Parquet file expands to its columns). */
+  | { type: "file"; profileId: string; entry: FileEntry; expandable: boolean; expanded: boolean }
+  | {
+    type: "fileMore"; profileId: string; folder: string; loadedCount: number;
     status: "idle" | "loading" | "error"; message?: string;
   }
   | {
@@ -469,10 +494,47 @@ function emitRedisConnection(context: FlattenContext, connectionRowKey: string):
   }
 }
 
+// ---------- S3 ----------
+
+function emitFolder(context: FlattenContext, parentKey: string, folder: string, depth: number): void {
+  const profileId = context.profile.id;
+  const listing = context.data.files?.(profileId, folder);
+  if (statusRow(context, parentKey, depth, listing, { type: "files", profileId, folder })) return;
+  if (listing?.status !== "loaded") return;
+  const { entries, nextToken, more } = listing.value;
+  if (entries.length === 0 && !nextToken) {
+    context.rows.push({ key: joinKey("none", parentKey), depth, type: "status", statusKind: "note", message: "empty folder" });
+    return;
+  }
+  for (const entry of entries) {
+    const key = fileKey(profileId, entry.path);
+    const expandable = entry.folder || isParquetFile(entry.name);
+    const isExpanded = expandable && context.expanded.has(key);
+    context.rows.push({ key, depth, type: "file", profileId, entry, expandable, expanded: isExpanded });
+    if (!isExpanded) continue;
+    if (entry.folder) {
+      emitFolder(context, key, entry.path, depth + 1);
+      continue;
+    }
+    const description = context.data.fileDescription?.(profileId, entry.path);
+    if (statusRow(context, key, depth + 1, description, { type: "fileDescription", profileId, path: entry.path })) continue;
+    if (description?.status !== "loaded") continue;
+    for (const column of description.value.columns) {
+      context.rows.push({ key: columnKey(key, column.name), depth: depth + 1, type: "column", column });
+    }
+  }
+  if (nextToken) {
+    context.rows.push({
+      key: fileMoreKey(profileId, folder), depth, type: "fileMore", profileId, folder, loadedCount: entries.length,
+      status: more?.status ?? "idle", message: more?.status === "error" ? more.message : undefined,
+    });
+  }
+}
+
 function emitConnection(context: FlattenContext): void {
   const { profile } = context;
   const key = connectionKey(profile.id);
-  const expandable = profile.kind === "postgres" || profile.kind === "clickhouse" || profile.kind === "redis";
+  const expandable = profile.kind === "postgres" || profile.kind === "clickhouse" || profile.kind === "redis" || profile.kind === "s3";
   const isExpanded = expandable && context.expanded.has(key);
   const connectionRow: Extract<ExplorerRow, { type: "connection" }> = {
     key, depth: 0, type: "connection", profileId: profile.id, expandable, expanded: isExpanded,
@@ -480,6 +542,10 @@ function emitConnection(context: FlattenContext): void {
   context.rows.push(connectionRow);
   if (profile.kind === "redis") {
     if (isExpanded) emitRedisConnection(context, key);
+    return;
+  }
+  if (profile.kind === "s3") {
+    if (isExpanded) emitFolder(context, key, "", 1);
     return;
   }
   const databases = context.data.databases(profile.id);

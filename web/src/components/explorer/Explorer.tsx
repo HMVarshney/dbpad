@@ -18,7 +18,7 @@ export function ExplorerHeader() {
   return (
     <button
       class="btn !p-1" disabled={!canRefresh} data-testid="explorer-refresh"
-      title={profile ? `Refresh ${profile.name} (${profile.kind === "redis" ? "databases and expanded keys" : "table list, search index"})` : "Refresh"} aria-label="Refresh connection"
+      title={profile ? `Refresh ${profile.name} (${profile.kind === "redis" ? "databases and expanded keys" : profile.kind === "s3" ? "folders and file indexes" : "table list, search index"})` : "Refresh"} aria-label="Refresh connection"
       onClick={() => { if (profile) void refreshConnection(profile.id); }}
     >
       <RefreshCw size={13} />
@@ -66,8 +66,8 @@ export function Explorer() {
   const profile = selectedProfile.value;
   return (
     <div class="flex min-h-0 flex-1 flex-col">
-      {profile && <SearchBox profile={profile} />}
-      {profile && <SearchResults profile={profile} />}
+      {profile && profile.kind !== "s3" && <SearchBox profile={profile} />}
+      {profile && profile.kind !== "s3" && <SearchResults profile={profile} />}
       <ExplorerTree onSetPassword={setPasswordProfile} />
       <ConsolesPanel onSetPassword={setPasswordProfile} />
       <ContextMenu />

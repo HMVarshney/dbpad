@@ -4,7 +4,7 @@ import { fetchProfilePassword } from "../api";
 import { copyConnectionUrl } from "../state/explorer";
 import { AlertTriangle, Check, CircleCheck, CircleX, Eye, EyeOff, Link2, Loader2, X } from "lucide-preact";
 import { connectionSectionOf } from "./explorer/flatten";
-import type { ConnectionEnvironment, ConnectionTestResult, Profile, ProfileInput, ProfileSubmission } from "../types";
+import type { ConnectionEnvironment, ConnectionTestResult, Profile, ProfileInput, ProfileSubmission, S3Engine } from "../types";
 import {
   createConnection, importUrlsOpen, testConnection, updateConnection, type ConnectionFormRequest,
 } from "../state/profiles";
@@ -15,7 +15,7 @@ import { Modal } from "./Modal";
 const COLOR_SWATCHES = ["#ef4444", "#f59e0b", "#22c55e", "#06b6d4", "#4c8dff", "#a855f7"];
 
 type ConnectionKind = ProfileInput["kind"];
-const ENGINE_KINDS: readonly ConnectionKind[] = ["postgres", "clickhouse", "redis"];
+const ENGINE_KINDS: readonly ConnectionKind[] = ["postgres", "clickhouse", "redis", "s3"];
 type ClickHouseProtocol = "http" | "native";
 
 interface FormValues {
@@ -33,6 +33,9 @@ interface FormValues {
   readOnly: boolean;
   color: string;
   environment: ConnectionEnvironment;
+  region: string;
+  awsProfile: string;
+  engine: S3Engine;
 }
 
 function initialValues(request: ConnectionFormRequest): FormValues {
@@ -41,13 +44,17 @@ function initialValues(request: ConnectionFormRequest): FormValues {
     return {
       name: "", kind: "postgres", host: "", portText: "", database: "", user: "", password: "",
       removePassword: false, tls: false, protocol: "http", prod: false, readOnly: false, color: "", environment: "dev",
+      region: "", awsProfile: "", engine: "",
     };
   }
   return {
     name: request.duplicateOf ? `${source.name} copy` : source.name,
     kind: source.kind,
     host: source.host,
-    portText: String(source.port),
+    portText: source.port ? String(source.port) : "",
+    region: source.region ?? "",
+    awsProfile: source.awsProfile ?? "",
+    engine: source.engine ?? "",
     database: source.database,
     user: source.user,
     password: "",
@@ -64,6 +71,16 @@ function initialValues(request: ConnectionFormRequest): FormValues {
 
 function buildInput(formValues: FormValues): ProfileInput {
   const enteredPort = Number(formValues.portText);
+  if (formValues.kind === "s3") {
+    return {
+      name: formValues.name.trim(), kind: "s3", host: formValues.host.trim(),
+      port: formValues.host.trim() !== "" && Number.isFinite(enteredPort) ? enteredPort : 0,
+      database: formValues.database.trim().replace(/^s3:\/\//i, "").replace(/^\/+|\/+$/g, ""),
+      user: formValues.user.trim(), tls: formValues.tls, readOnly: true, prod: formValues.prod,
+      ...(formValues.color ? { color: formValues.color } : {}), environment: formValues.environment,
+      region: formValues.region.trim(), awsProfile: formValues.awsProfile.trim(), engine: formValues.engine,
+    };
+  }
   const port = formValues.portText.trim() !== "" && Number.isFinite(enteredPort)
     ? enteredPort
     : defaultPort(formValues.kind, formValues.protocol, formValues.tls);
@@ -160,11 +177,13 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
   };
 
   const isRedis = formValues.kind === "redis";
-  const portPlaceholder = String(defaultPort(formValues.kind, formValues.protocol, formValues.tls));
+  const isS3 = formValues.kind === "s3";
+  const portPlaceholder = isS3 ? "" : String(defaultPort(formValues.kind, formValues.protocol, formValues.tls));
   const describeError = (requestError: unknown) => (requestError instanceof Error ? requestError.message : String(requestError));
 
   const redisIndexProblem = isRedis && !/^\d*$/.test(formValues.database.trim())
-    ? "The database index must be a whole number (0, 1, 2, …)." : "";
+    ? "The database index must be a whole number (0, 1, 2, …)."
+    : isS3 && formValues.database.trim().replace(/^s3:\/\//i, "").replace(/\//g, "") === "" ? "Enter the bucket." : "";
 
   const save = async () => {
     if (isReadOnlyView) return;
@@ -209,7 +228,7 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
       >
         {/* only the fields scroll, so Save stays reachable */}
         <fieldset disabled={isReadOnlyView || saving} class={`-mx-1 flex min-w-0 flex-col gap-4 overflow-y-auto px-1 pb-1 ${testing || testResult || errorMessage ? "max-h-[calc(100vh-310px)]" : "max-h-[calc(100vh-190px)]"}`}>
-          <div class="grid grid-cols-3 gap-2.5" role="radiogroup" aria-label="Database">
+          <div class="grid grid-cols-4 gap-2.5" role="radiogroup" aria-label="Database">
             {ENGINE_KINDS.map((kind) => {
               const { icon: Icon, label, tone } = ENGINES[kind];
               return (
@@ -232,11 +251,11 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
                 <input
                   autoCapitalize="off" autoCorrect="off" spellcheck={false} autoComplete="off"
                   name="connectionUrl" aria-label="Connection URL" class={`${INPUT_CLASS} !pl-8`} value=""
-                  placeholder={`Have a ${isRedis ? "redis" : formValues.kind === "clickhouse" ? "clickhouse" : "postgres"}:// URL? Paste it to fill in the fields`}
+                  placeholder={`Have ${isS3 ? "an s3" : isRedis ? "a redis" : formValues.kind === "clickhouse" ? "a clickhouse" : "a postgres"}:// URL? Paste it to fill in the fields`}
                   onInput={(inputEvent) => {
                     const input = inputEvent.currentTarget;
                     const applied = applyConnectionUrl(input.value);
-                    setUrlProblem(applied || input.value === "" ? "" : "That is not a Postgres, ClickHouse or Redis URL.");
+                    setUrlProblem(applied || input.value === "" ? "" : "That is not a Postgres, ClickHouse, Redis or S3 URL.");
                     // the URL can hold a password
                     if (applied) input.value = "";
                   }}
@@ -260,6 +279,87 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
                 />
               </Field>
             </div>
+            {isS3 && (
+              <>
+                <div class="col-span-6">
+                  <Field label="Bucket and folder">
+                    <input
+                      autoCapitalize="off" autoCorrect="off" spellcheck={false}
+                      name="database" class={INPUT_CLASS} value={formValues.database} placeholder="my-bucket/backups/scraping"
+                      onInput={(inputEvent) => {
+                        if (!applyConnectionUrl(inputEvent.currentTarget.value)) setValue("database", inputEvent.currentTarget.value);
+                      }}
+                    />
+                  </Field>
+                </div>
+                <div class="col-span-3">
+                  <Field label="AWS profile (optional)">
+                    <input
+                      autoCapitalize="off" autoCorrect="off" spellcheck={false}
+                      name="awsProfile" class={INPUT_CLASS} value={formValues.awsProfile} placeholder="your default AWS login"
+                      onInput={(inputEvent) => setValue("awsProfile", inputEvent.currentTarget.value)}
+                    />
+                  </Field>
+                </div>
+                <div class="col-span-3">
+                  <Field label="Region (optional)">
+                    <input
+                      autoCapitalize="off" autoCorrect="off" spellcheck={false}
+                      name="region" class={INPUT_CLASS} value={formValues.region} placeholder="found automatically"
+                      onInput={(inputEvent) => setValue("region", inputEvent.currentTarget.value)}
+                    />
+                  </Field>
+                </div>
+                <div class="col-span-3">
+                  <Field label="Access key ID (optional)">
+                    <input
+                      autoCapitalize="off" autoCorrect="off" spellcheck={false}
+                      name="user" class={INPUT_CLASS} value={formValues.user}
+                      onInput={(inputEvent) => setValue("user", inputEvent.currentTarget.value)}
+                    />
+                  </Field>
+                </div>
+                <div class="relative col-span-3">
+                  <Field label="Secret access key (optional)">
+                    <input
+                      autoCapitalize="off" autoCorrect="off" spellcheck={false}
+                      name="password" {...(passwordVisible ? { type: "text" as const } : { type: "password" as const })} class={`${INPUT_CLASS} !pr-8`} autoComplete="off"
+                      value={formValues.password} disabled={formValues.removePassword}
+                      placeholder={editedProfile?.hasPassword ? "saved" : ""}
+                      onInput={(inputEvent) => setValue("password", inputEvent.currentTarget.value)}
+                    />
+                  </Field>
+                  <button
+                    type="button" class="btn absolute bottom-[5px] right-1 !p-1 text-fg-muted" aria-pressed={passwordVisible}
+                    aria-label={passwordVisible ? "Hide secret" : "Show secret"} title={passwordVisible ? "Hide secret" : "Show secret"}
+                    onClick={() => void togglePassword()}
+                  >{passwordVisible ? <EyeOff size={13} /> : <Eye size={13} />}</button>
+                </div>
+                <p class="col-span-6 m-0 -mt-1 text-[12px] text-fg-muted">
+                  Without an access key, dbpad uses the AWS login of this Mac (the profile above, or the default one). A secret is saved in your Keychain.
+                </p>
+                <div class="col-span-4">
+                  <Field label="Custom endpoint (optional)">
+                    <input
+                      autoCapitalize="off" autoCorrect="off" spellcheck={false}
+                      name="host" class={INPUT_CLASS} value={formValues.host} placeholder="only for S3-compatible stores such as MinIO"
+                      onInput={(inputEvent) => setValue("host", inputEvent.currentTarget.value)}
+                    />
+                  </Field>
+                </div>
+                <div class="col-span-2">
+                  <Field label="Port">
+                    <input
+                      autoCapitalize="off" autoCorrect="off" spellcheck={false}
+                      name="port" class={INPUT_CLASS} inputMode="numeric" value={formValues.portText} disabled={formValues.host.trim() === ""}
+                      onInput={(inputEvent) => setValue("portText", inputEvent.currentTarget.value)}
+                    />
+                  </Field>
+                </div>
+              </>
+            )}
+            {!isS3 && (
+            <>
             <div class="col-span-4">
               <Field label="Host">
                 <input
@@ -328,6 +428,8 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
                 </label>
               )}
             </div>
+            </>
+            )}
           </div>
 
           <div class="grid grid-cols-2 gap-x-6 gap-y-3 border-t border-line pt-4">
@@ -359,14 +461,28 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
                 ))}
               </div>
             </div>
-            <SwitchRow
-              name="readOnly" label="Read-only" hint="Blocks edits and writes from dbpad" checked={formValues.readOnly}
-              onChange={(checked) => setValue("readOnly", checked)}
-            />
-            <SwitchRow
-              name="tls" label="Require TLS" hint="Refuses to connect without encryption" checked={formValues.tls}
-              onChange={(checked) => setValue("tls", checked)}
-            />
+            {!isS3 && (
+              <SwitchRow
+                name="readOnly" label="Read-only" hint="Blocks edits and writes from dbpad" checked={formValues.readOnly}
+                onChange={(checked) => setValue("readOnly", checked)}
+              />
+            )}
+            {(!isS3 || formValues.host.trim() !== "") && (
+              <SwitchRow
+                name="tls" label="Require TLS" hint="Refuses to connect without encryption" checked={formValues.tls}
+                onChange={(checked) => setValue("tls", checked)}
+              />
+            )}
+            {isS3 && (
+              <div class="col-span-2">
+                <ChoiceBar
+                  label="Query engine" name="engine" value={formValues.engine}
+                  hint="DuckDB downloads its S3 extension the first time it is used."
+                  options={[{ value: "", label: "DuckDB (recommended)" }, { value: "dbpad", label: "dbpad engine (experimental)" }]}
+                  onChange={(engine) => setValue("engine", engine)}
+                />
+              </div>
+            )}
             {formValues.kind === "clickhouse" && (
               <div class="col-span-2">
                 <ChoiceBar
@@ -381,7 +497,8 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
           {formValues.prod && (
             <p class="m-0 flex items-center gap-2 rounded-lg bg-danger/10 px-3 py-2 text-danger" data-testid="prod-warning">
               <AlertTriangle size={14} class="shrink-0" />
-              {formValues.readOnly ? "Production, read-only: dbpad blocks edits and writes." : "Production and writable: commits need extra confirmation."}
+              {isS3 ? "Production: dbpad only ever reads from S3."
+                : formValues.readOnly ? "Production, read-only: dbpad blocks edits and writes." : "Production and writable: commits need extra confirmation."}
             </p>
           )}
         </fieldset>

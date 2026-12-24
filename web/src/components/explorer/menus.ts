@@ -2,15 +2,15 @@ import { connectionForm, deleteConnection } from "../../state/profiles";
 import { consolePicker, renameConsoleDialog } from "../../state/consoleDialogs";
 import { deleteSavedConsole } from "../../state/consoles";
 import {
-  canOpenAsTable, copyConnectionUrl, copyText, databaseSelections, deleteRedisKey, openRedisKey, insertNameAtCursor, knownDatabaseInfos, openConnectionTab, openConsoleFromList, openDatabasePicker, openObjectInNewTab,
+  canOpenAsTable, copyConnectionUrl, copyText, filePathInSql, fileUrl, insertTextAtCursor, openFileTable, queryFile, databaseSelections, deleteRedisKey, openRedisKey, insertNameAtCursor, knownDatabaseInfos, openConnectionTab, openConsoleFromList, openDatabasePicker, openObjectInNewTab,
   openQueryTabHere, quotedNameOf, refreshConnection, refreshNode, showDefinition, type ExplorerObjectTarget,
 } from "../../state/explorer";
 import { activityDialog, exportDumpDialog, restoreDialog, toolsDialog } from "../../state/dumpDialogs";
 import { findProfile } from "../../state/store";
-import type { ConsoleInfo, Profile } from "../../types";
+import type { ConsoleInfo, FileEntry, Profile } from "../../types";
 import type { ContextMenuItem } from "./ContextMenu";
 import { newTabDatabase } from "./databaseSelection";
-import type { ExplorerRow } from "./flatten";
+import { isParquetFile, type ExplorerRow } from "./flatten";
 
 const DUMPABLE_KINDS = new Set(["table", "partitioned_table", "partition", "view", "materialized_view", "foreign_table"]);
 
@@ -51,6 +51,22 @@ export function redisKeyMenuItems(target: { profileId: string; database: string;
       label: "Delete key…", separatorBefore: true, disabled: readOnly, title: readOnly ? "This connection is read-only" : undefined,
       onSelect: () => { void deleteRedisKey(target); },
     },
+  ];
+}
+
+/** Context menu of an S3 folder or file. */
+export function fileMenuItems(profileId: string, entry: FileEntry): ContextMenuItem[] {
+  const readable = entry.folder || isParquetFile(entry.name);
+  return [
+    {
+      label: entry.folder ? "Open as one table" : "Open", disabled: !readable,
+      title: entry.folder ? "Every Parquet file in this folder, read as one table" : readable ? undefined : "Only Parquet files can be opened",
+      onSelect: () => openFileTable(profileId, entry.path),
+    },
+    { label: "Query in a new console", disabled: !readable, onSelect: () => queryFile(profileId, entry.path) },
+    { label: "Copy path", separatorBefore: true, onSelect: () => { void copyText(entry.path); } },
+    { label: "Copy s3:// address", onSelect: () => { void copyText(fileUrl(profileId, entry.path)); } },
+    { label: "Insert path at cursor", onSelect: () => insertTextAtCursor(filePathInSql(entry.path)) },
   ];
 }
 
@@ -97,12 +113,15 @@ export function consoleMenuItems(profileId: string, savedConsole: ConsoleInfo): 
 export function connectionMenuItems(profile: Profile): ContextMenuItem[] {
   const isShared = profile.origin === "shared";
   const isRedis = profile.kind === "redis";
+  // an S3 connection has no databases to choose and no server that lists running queries
+  const isPlain = isRedis || profile.kind === "s3";
   const items: ContextMenuItem[] = [
     { label: isRedis ? "New Redis console" : "New query tab", onSelect: () => { void openConnectionTab(profile); } },
     { label: "Open console list…", onSelect: () => { consolePicker.value = { profileId: profile.id }; } },
-    ...(isRedis ? [] : [{ label: "Choose databases…", onSelect: () => openDatabasePicker(profile.id) }]),
-    { label: isRedis ? "Refresh" : "Refresh all", onSelect: () => { void refreshConnection(profile.id); } },
-    ...(isRedis ? [] : [{ label: "Running queries…", separatorBefore: true, onSelect: () => { activityDialog.value = { profileId: profile.id }; } }]),
+    ...(profile.kind === "s3" ? [{ label: "Open as one table", title: "Every Parquet file of the connection's folder", onSelect: () => openFileTable(profile.id, "") }] : []),
+    ...(isPlain ? [] : [{ label: "Choose databases…", onSelect: () => openDatabasePicker(profile.id) }]),
+    { label: isPlain ? "Refresh" : "Refresh all", onSelect: () => { void refreshConnection(profile.id); } },
+    ...(isPlain ? [] : [{ label: "Running queries…", separatorBefore: true, onSelect: () => { activityDialog.value = { profileId: profile.id }; } }]),
   ];
   if (profile.kind === "postgres") {
     items.push({

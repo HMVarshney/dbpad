@@ -241,12 +241,12 @@ the Keychain, tabs, the virtual grid, the value viewer and history.
   - message browser: from offset / timestamp / latest N, partition filter, key/value search, decoded as
     JSON / string / Avro / Protobuf (schema registry later), shown in the grid with the value viewer;
   - produce a message (prod-guarded, previewed); reset consumer group offsets (prod-guarded, previewed).
-- **S3**, via `aws-sdk-go-v2`:
-  - bucket list, prefix navigation (`ListObjectsV2` with a delimiter, paginated), object metadata and size;
-  - preview: text/JSON pretty-printed, CSV/TSV/JSON Lines/Parquet head in the grid, images inline;
+- **S3**, via `aws-sdk-go-v2`. Built (2026-12-24, see `docs/decisions.md`): folder navigation, Parquet files and folders as
+  table tabs, SQL over them in DuckDB (or dbpad's own experimental engine). Still open:
+  - a bucket list (a connection names its bucket today);
+  - preview of other files: text/JSON pretty-printed, CSV/TSV/JSON Lines head in the grid, images inline;
   - download, upload, copy presigned URL;
-  - delete and overwrite (prod-guarded, confirmed with the full key list);
-  - "Query in ClickHouse": opens a SQL tab with `SELECT * FROM s3('…', '<format>') LIMIT 100` for the selected object.
+  - delete and overwrite (prod-guarded, confirmed with the full key list).
 
 The same safety rules apply: read-only connections block writes, and anything that changes data is previewed.
 

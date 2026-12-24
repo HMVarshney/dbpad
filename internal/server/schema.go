@@ -50,7 +50,8 @@ func (apiServer *server) forgetExplorerCache(profileID string) {
 // connects to (and so what its cached metadata describes).
 func pointsAtDifferentServer(before core.Profile, after core.Profile) bool {
 	return before.Kind != after.Kind || before.Host != after.Host || before.Port != after.Port ||
-		before.Database != after.Database || before.User != after.User || before.TLS != after.TLS || before.Protocol != after.Protocol
+		before.Database != after.Database || before.User != after.User || before.TLS != after.TLS || before.Protocol != after.Protocol ||
+		before.Region != after.Region || before.AWSProfile != after.AWSProfile || before.Engine != after.Engine
 }
 
 func queryFlag(r *http.Request, name string) bool {

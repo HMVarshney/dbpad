@@ -1,6 +1,6 @@
 # dbpad
 
-A light, native macOS client for **Postgres**, **ClickHouse** and **Redis**, built to stay small in memory and careful around production databases. Written in Go ([Wails](https://wails.io) v3) with a Preact UI rendered by the system WebKit: no Electron, no JVM.
+A light, native macOS client for **Postgres**, **ClickHouse**, **Redis** and **Parquet files on S3**, built to stay small in memory and careful around production databases. Written in Go ([Wails](https://wails.io) v3) with a Preact UI rendered by the system WebKit: no Electron, no JVM.
 
 ![A console with a query result and the object explorer](docs/images/console.png)
 
@@ -21,11 +21,12 @@ A light, native macOS client for **Postgres**, **ClickHouse** and **Redis**, bui
 - **SQL formatter** (Cmd+Alt+L) for Postgres and ClickHouse, with a layout close to DataGrip's.
 - **Import / export**: restore and create Postgres dumps (`psql` / `pg_restore` / `pg_dump`), export results as CSV, TSV, JSON, JSONL, SQL INSERTs or Markdown.
 - **Redis** (single server): databases and keys grouped by `:` prefix (listed with `SCAN`, never `KEYS`), key pattern search, key tabs per type (string, hash, list, set, sorted set, stream) with TTL, memory and encoding, edits previewed as the exact commands, and a Redis console (Cmd+Enter runs the current line).
+- **S3** (read-only): browse a bucket's folders and files, open a Parquet file or a whole folder of them as one table (folders like `dt=2026-01-01` become columns), filter and sort it like any table, and run SQL over files in a console. DuckDB runs the statements; credentials come from your AWS login, a named AWS profile or an access key.
 - **Safety for production**: connections marked prod are read-only by default, ClickHouse statements that change data are shown and confirmed first, committing edits on prod requires typing the table name, restoring a dump into prod requires typing the database name. Redis: read-only connections run only read commands; `FLUSHALL`, `FLUSHDB`, `KEYS`, `CONFIG SET` and similar need the connection name typed, and prod key edits need the key name typed.
 
 ![The report after running many statements](docs/images/run-report.png)
 
-Planned: CSV import, Kafka and S3 browsers.
+Planned: CSV import, a Kafka browser.
 
 **Read-only is a guard against accidents, not a security boundary.** For production, connect with a database user that only has read access.
 

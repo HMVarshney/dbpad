@@ -1,4 +1,4 @@
-import { ChartNoAxesColumn, Database, Layers } from "lucide-preact";
+import { ChartNoAxesColumn, Cloud, Database, Layers } from "lucide-preact";
 import { profileColor } from "../state/store";
 import type { Profile } from "../types";
 
@@ -6,6 +6,7 @@ export const ENGINES = {
   postgres: { label: "Postgres", icon: Database, tone: "bg-hue-blue/15 text-hue-blue" },
   clickhouse: { label: "ClickHouse", icon: ChartNoAxesColumn, tone: "bg-hue-amber/15 text-hue-amber" },
   redis: { label: "Redis", icon: Layers, tone: "bg-hue-orange/15 text-hue-orange" },
+  s3: { label: "S3", icon: Cloud, tone: "bg-hue-teal/15 text-hue-teal" },
 } as const;
 
 export const engineLabel = (kind: Profile["kind"]): string => ENGINES[kind].label;

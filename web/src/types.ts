@@ -1,5 +1,6 @@
-export type Kind = "postgres" | "clickhouse" | "redis";
+export type Kind = "postgres" | "clickhouse" | "redis" | "s3";
 export type ConnectionEnvironment = "dev" | "local";
+export type S3Engine = "" | "dbpad";
 
 export interface Profile {
   id: string;
@@ -11,6 +12,11 @@ export interface Profile {
   user: string;
   tls: boolean;
   protocol?: "http" | "native";
+  /** S3 only: the bucket's region ("" = found on connect) and the named AWS profile ("" = the default login). */
+  region?: string;
+  awsProfile?: string;
+  /** S3 only: "" = DuckDB runs the statements, "dbpad" = dbpad's own engine (experimental). */
+  engine?: S3Engine;
   readOnly: boolean;
   prod: boolean;
   color?: string;
@@ -23,13 +29,16 @@ export interface Profile {
 /** Editable connection fields (the backend's ProfileInput). */
 export interface ProfileInput {
   name: string;
-  kind: "postgres" | "clickhouse" | "redis";
+  kind: Kind;
   host: string;
   port: number;
   database: string;
   user: string;
   tls: boolean;
   protocol?: "http" | "native" | "";
+  region?: string;
+  awsProfile?: string;
+  engine?: S3Engine;
   readOnly?: boolean;
   prod: boolean;
   color?: string;
@@ -210,6 +219,31 @@ export interface DescribedColumn {
   identity?: "always" | "by_default";
   isSortingKey?: boolean;
   isPartitionKey?: boolean;
+}
+
+/** S3: a folder or a file of a listing; `path` is relative to the connection's folder. */
+export interface FileEntry {
+  name: string;
+  path: string;
+  folder: boolean;
+  size: number;
+  modifiedAt?: string;
+  /** In cold storage (Glacier): cannot be read until restored in AWS. */
+  archived?: boolean;
+}
+
+export interface FilePage {
+  entries: FileEntry[];
+  nextToken?: string;
+}
+
+/** S3: the columns of a Parquet file, or of the Parquet files under a folder. */
+export interface FileDescription {
+  path: string;
+  columns: DescribedColumn[];
+  files: number;
+  bytes: number;
+  rows?: number;
 }
 
 export interface ObjectDescription {

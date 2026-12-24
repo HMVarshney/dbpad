@@ -18,7 +18,7 @@ import {
 /** DataGrip-style database selector of one editor tab (options come from the cached database list). */
 function DatabaseSelector({ editorTab, active }: { editorTab: EditorTab; active: boolean }) {
   const profile = findProfile(editorTab.profileId);
-  const isSupported = profile !== undefined && profile.kind !== "redis";
+  const isSupported = profile !== undefined && profile.kind !== "redis" && profile.kind !== "s3";
   useEffect(() => {
     if (active && isSupported) void loadDatabases(editorTab.profileId);
   }, [active, isSupported, editorTab.profileId]);
@@ -73,6 +73,7 @@ function ConnectionChip({ editorTab }: { editorTab: EditorTab }) {
 export function Toolbar({ editorTab, active }: { editorTab: EditorTab; active: boolean }) {
   const isRunning = runtimeFor(editorTab.id).runningQueryId.value !== null;
   const canAnalyze = findProfile(editorTab.profileId)?.kind === "postgres";
+  const canExplain = findProfile(editorTab.profileId)?.kind !== "s3";
   const { execution, parallelLimit, onFailure } = runSettings.value;
   const runModeLabel = [execution === "parallel" ? `×${parallelLimit}` : "", onFailure === "skip" ? "skip errors" : ""]
     .filter(Boolean).join(" · ");
@@ -86,12 +87,12 @@ export function Toolbar({ editorTab, active }: { editorTab: EditorTab; active: b
         {runModeLabel && <span class="toolbar-optional text-[11px] text-fg-muted" data-testid="run-mode">{runModeLabel}</span>}
       </button>
       <RunSettingsControl editorTab={editorTab} />
-      <button
+      {canExplain && <button
         class={`btn toolbar-wide ${canAnalyze ? "!rounded-r-none !pr-1" : ""}`} disabled={isRunning} onClick={() => void explainAtCursor(editorTab, "plan")} data-testid="explain"
         title="Show the execution plan of the selection or current statement (does not run it)"
       >
         <ListTree size={14} /> <span class="toolbar-label">Explain</span>
-      </button>
+      </button>}
       {canAnalyze && (
         <button
           class="btn toolbar-wide !rounded-l-none !px-1" disabled={isRunning} data-testid="explain-menu" title="More explain options" aria-label="More explain options"

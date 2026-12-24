@@ -126,7 +126,7 @@ export function TabBar() {
             {(isTable || isRedisKey) && profile && (
               <span class="max-w-[90px] truncate text-fg-muted" data-testid="tab-connection">[{profile.name}]</span>
             )}
-            {!isTable && !isRedisKey && editorTab.database && profile?.kind !== "redis" && (
+            {!isTable && !isRedisKey && editorTab.database && profile?.kind !== "redis" && profile?.kind !== "s3" && (
               <span class="truncate text-fg-muted" data-testid="tab-database">· {editorTab.database}</span>
             )}
             {editorTab.pinned ? (

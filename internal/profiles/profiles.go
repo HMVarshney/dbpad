@@ -26,7 +26,7 @@ type profileEntry struct {
 }
 
 // supportedKinds are the kinds v1 can open.
-var supportedKinds = map[core.Kind]bool{core.KindPostgres: true, core.KindClickHouse: true, core.KindRedis: true}
+var supportedKinds = map[core.Kind]bool{core.KindPostgres: true, core.KindClickHouse: true, core.KindRedis: true, core.KindS3: true}
 
 // Load reads the shared and personal files (either path may be empty or
 // missing) and returns profiles sorted by name. IDs must be unique across
@@ -75,8 +75,10 @@ func loadFile(path string, origin string) ([]core.Profile, error) {
 			return nil, fmt.Errorf("%s: profile %d has no id", path, index+1)
 		case !supportedKinds[profile.Kind]:
 			return nil, fmt.Errorf("%s: profile %q has unsupported kind %q", path, profile.ID, profile.Kind)
-		case profile.Host == "":
+		case profile.Host == "" && profile.Kind != core.KindS3:
 			return nil, fmt.Errorf("%s: profile %q has no host", path, profile.ID)
+		case profile.Database == "" && profile.Kind == core.KindS3:
+			return nil, fmt.Errorf("%s: profile %q has no bucket (database)", path, profile.ID)
 		}
 		if profile.Name == "" {
 			profile.Name = profile.ID

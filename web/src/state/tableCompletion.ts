@@ -18,7 +18,7 @@ export function tableCompletionSource(editorTab: EditorTab) {
     const target = completionTarget(context.state.sliceDoc(Math.max(0, context.pos - 2000), context.pos));
     if (!target || (target.prefix === "" && target.qualifier === "" && !context.explicit)) return null;
     const profile = findProfile(editorTab.profileId);
-    if (!profile || profile.kind === "redis") return null;
+    if (!profile || profile.kind === "redis" || profile.kind === "s3") return null;
 
     const database = editorTab.database || profile.database;
     const isStale = () => context.aborted;

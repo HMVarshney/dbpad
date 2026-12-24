@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { ChevronDown, ChevronRight, Copy, Eye, FileText, KeyRound, Lock, Pencil, RefreshCw, SquareTerminal, Trash2 } from "lucide-preact";
+import { ChevronDown, ChevronRight, Copy, Eye, File, FileText, KeyRound, Lock, Pencil, RefreshCw, SquareTerminal, Table2, Trash2 } from "lucide-preact";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
-  collapseRow, expandRow, explorerRows, loadMoreRedisKeys, openConnectionTab, openConsoleFromList, openDatabasePicker, openObjectInNewTab,
+  collapseRow, expandRow, explorerRows, loadMoreFiles, loadMoreRedisKeys, openConnectionTab, openFileTable, openConsoleFromList, openDatabasePicker, openObjectInNewTab,
   openRedisKey, reloadTarget, scrollRequest, selectedKey, selectRow,
   showDefinition, targetFromRow, toggleRow, refreshNode,
 } from "../../state/explorer";
@@ -11,11 +11,11 @@ import { connectionForm, deleteConnection } from "../../state/profiles";
 import { findProfile, profileColor } from "../../state/store";
 import type { Profile } from "../../types";
 import { showContextMenu } from "./ContextMenu";
-import { compactCount, formatAge } from "./format";
+import { compactCount, formatAge, formatBytes } from "./format";
 import { DatabaseIcon, KindIcon, SchemaIcon } from "./KindIcon";
-import type { ExplorerRow, ReloadTarget } from "./flatten";
+import { isParquetFile, type ExplorerRow, type ReloadTarget } from "./flatten";
 import { isSelectable } from "./quoting";
-import { connectionMenuItems, consoleMenuItems, databaseOrSchemaMenuItems, objectMenuItems, redisKeyMenuItems } from "./menus";
+import { connectionMenuItems, consoleMenuItems, databaseOrSchemaMenuItems, fileMenuItems, objectMenuItems, redisKeyMenuItems } from "./menus";
 import { RedisKeyBadge } from "./RedisKeyBadge";
 import { formatTtlCompact } from "../redis/redisValues";
 import { EngineTile } from "../EngineTile";
@@ -39,6 +39,10 @@ function openRow(row: ExplorerRow): void {
     openRedisKey(row.profileId, row.database, row.keyInfo.key);
   } else if (row.type === "redisMore") {
     void loadMoreRedisKeys(row.profileId, row.database);
+  } else if (row.type === "fileMore") {
+    void loadMoreFiles(row.profileId, row.folder);
+  } else if (row.type === "file" && !row.entry.folder) {
+    if (isParquetFile(row.entry.name)) openFileTable(row.profileId, row.entry.path);
   } else {
     toggleRow(row);
   }
@@ -97,7 +101,7 @@ function ConnectionRowContent(
             </>
           )}
         </span>
-        {!profile.hasPassword && profile.kind !== "redis" && (
+        {!profile.hasPassword && profile.kind !== "redis" && profile.kind !== "s3" && (
           <button
             class="btn !p-0.5 text-warning" title="Set password" aria-label={`Set password for ${profile.name}`}
             onClick={(clickEvent) => stop(clickEvent, () => onSetPassword(profile))}
@@ -133,6 +137,10 @@ function rowTitle(row: ExplorerRow): string | undefined {
     return lines.join("\n");
   }
   if (row.type === "schema") return row.comment;
+  if (row.type === "file") {
+    if (row.entry.folder) return `${row.entry.path}/`;
+    return [row.entry.path, formatBytes(row.entry.size), row.entry.modifiedAt ? `changed ${formatAge(row.entry.modifiedAt)}` : ""].filter(Boolean).join("\n");
+  }
   if (row.type === "redisKey") {
     const ttlText = row.keyInfo.ttlMs >= 0 ? ` · expires in ${formatTtlCompact(row.keyInfo.ttlMs)}` : "";
     return `${row.keyInfo.key}\n${row.keyInfo.type}${ttlText}`;
@@ -186,6 +194,47 @@ function RowContent({ row, onSetPassword }: { row: ExplorerRow; onSetPassword: (
             onClick={(clickEvent) => { clickEvent.stopPropagation(); void refreshNode(row); }}
           ><RefreshCw size={11} /></button>
         </>
+      );
+    case "file":
+      if (row.entry.folder) {
+        return (
+          <>
+            <SchemaIcon />
+            <span class="truncate">{row.entry.name}</span>
+            <button
+              class="btn ml-auto hidden !p-0.5 group-hover:inline-flex" title="Open every Parquet file in this folder as one table"
+              aria-label={`Open ${row.entry.name} as one table`} data-testid="open-folder-table"
+              onClick={(clickEvent) => { clickEvent.stopPropagation(); openFileTable(row.profileId, row.entry.path); }}
+            ><Table2 size={12} /></button>
+          </>
+        );
+      }
+      return (
+        <>
+          {isParquetFile(row.entry.name) ? <Table2 size={13} class="shrink-0 text-hue-blue" /> : <File size={13} class="shrink-0 text-fg-muted" />}
+          <span class={`truncate ${isParquetFile(row.entry.name) ? "" : "text-fg-muted"}`}>{row.entry.name}</span>
+          {row.entry.archived && (
+            <span class="shrink-0 rounded bg-bg-3 px-1 text-[10px] text-fg-muted" title="In Glacier: it has to be restored in AWS before it can be read">archived</span>
+          )}
+          <span class="ml-auto shrink-0 pl-2 text-[11px] text-fg-muted">{formatBytes(row.entry.size)}</span>
+        </>
+      );
+    case "fileMore":
+      if (row.status === "error") {
+        return (
+          <>
+            <span class="truncate text-danger" title={row.message}>{row.message}</span>
+            <button
+              class="shrink-0 text-link hover:underline" data-testid="retry-link"
+              onClick={(clickEvent) => { clickEvent.stopPropagation(); void loadMoreFiles(row.profileId, row.folder); }}
+            >retry</button>
+          </>
+        );
+      }
+      return (
+        <span class="truncate text-link" data-testid="files-load-more">
+          {row.status === "loading" ? "Loading…" : `Load more… (${row.loadedCount.toLocaleString("en-US")} loaded)`}
+        </span>
       );
     case "redisFolder":
       return (
@@ -335,6 +384,8 @@ function rowLabelForTest(row: ExplorerRow): string {
     case "redisFolder": return row.prefix;
     case "redisKey": return row.keyInfo.key;
     case "redisMore": return "Load more";
+    case "file": return row.entry.path;
+    case "fileMore": return "Load more";
     case "schema": return row.schema;
     case "group": return row.label;
     case "object": return row.object.name;
@@ -349,7 +400,7 @@ function rowLabelForTest(row: ExplorerRow): string {
 
 function isExpandable(row: ExplorerRow): boolean {
   switch (row.type) {
-    case "connection": case "object": return row.expandable;
+    case "connection": case "object": case "file": return row.expandable;
     case "database": case "schema": case "group": case "subgroup": case "consoles": case "redisFolder": return true;
     default: return false;
   }
@@ -435,8 +486,11 @@ export function ExplorerTree({ onSetPassword, rows = explorerRows.value, testId 
       void openConsoleFromList(row.profileId, row.console);
     } else if (row.type === "redisMore") {
       void loadMoreRedisKeys(row.profileId, row.database);
+    } else if (row.type === "fileMore") {
+      void loadMoreFiles(row.profileId, row.folder);
     } else if (
       row.type !== "object" && row.type !== "column" && row.type !== "detail" && row.type !== "status" && row.type !== "redisKey"
+      && !(row.type === "file" && !row.entry.folder)
     ) {
       toggleRow(row);
     }
@@ -452,6 +506,7 @@ export function ExplorerTree({ onSetPassword, rows = explorerRows.value, testId 
         profileId: row.profileId, database: row.database, key: row.keyInfo.key, type: row.keyInfo.type,
       }));
     }
+    else if (row.type === "file") showContextMenu(mouseEvent, fileMenuItems(row.profileId, row.entry));
     else if (row.type === "database" || row.type === "schema") showContextMenu(mouseEvent, databaseOrSchemaMenuItems(row));
     else if (row.type === "connection") {
       const profile = findProfile(row.profileId);
@@ -495,7 +550,7 @@ export function ExplorerTree({ onSetPassword, rows = explorerRows.value, testId 
                   paddingLeft: 2 + row.depth * INDENT_PX,
                 }}
                 onClick={() => handleClick(row)}
-                onDblClick={() => { if (row.type === "object" || row.type === "redisKey") openRow(row); }}
+                onDblClick={() => { if (row.type === "object" || row.type === "redisKey" || row.type === "file" && !row.entry.folder) openRow(row); }}
                 onContextMenu={(mouseEvent) => handleContextMenu(mouseEvent, row)}
               >
                 <span

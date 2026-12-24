@@ -25,6 +25,7 @@ import (
 	"dbpad/internal/source/ch"
 	"dbpad/internal/source/pg"
 	redissource "dbpad/internal/source/redis"
+	"dbpad/internal/source/s3files"
 	"dbpad/internal/store"
 	"dbpad/web"
 )
@@ -100,7 +101,7 @@ func run() error {
 	}
 
 	passwordStore := secrets.Keychain{}
-	openers := map[core.Kind]core.Opener{core.KindPostgres: pg.Open, core.KindClickHouse: ch.Open, core.KindRedis: redissource.Open}
+	openers := map[core.Kind]core.Opener{core.KindPostgres: pg.Open, core.KindClickHouse: ch.Open, core.KindRedis: redissource.Open, core.KindS3: s3files.Open}
 	manager := core.NewManager(openers, passwordStore, profileRegistry.ByID)
 	manager.SetMetadataStore(historyStore) // explorer: cached listings and name index (never refreshed automatically)
 
@@ -124,6 +125,7 @@ func run() error {
 		Runner:       manager,
 		Schemas:      manager,
 		KeyValues:    manager,
+		Files:        manager,
 		ListProfiles: profileRegistry.List,
 		ProfileByID:  profileRegistry.ByID,
 		Registry:     profileRegistry,

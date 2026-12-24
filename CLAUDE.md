@@ -10,6 +10,7 @@ Open-source (Apache-2.0) native macOS database client: Postgres, ClickHouse (25.
 
 - `internal/core`: profiles, `Source`/`SQLSource`/`SQLSession` interfaces, `Manager` (sources per profile+database, one session per editor tab, run/cancel), value normalization for JSON transport.
 - `internal/source/pg`, `internal/source/ch`: modules. Modules depend only on `core` (and `sqlsplit`), never on each other.
+- `internal/source/s3files`: the S3 module (browse a bucket, SQL over its Parquet files). `duck.go` runs statements in DuckDB (the default), `native.go` in dbpad's own engine: `internal/sqlengine` (parser, planner, column-at-a-time execution; knows nothing about files) and `internal/parquetscan` (Parquet files as its tables, fetched by byte range).
 - `internal/sqlsplit`: statement splitting, `:name` (Postgres) and `{name:Type}` (ClickHouse native) parameter scanning.
 - `internal/consoles`: saved query consoles (.sql files). `internal/store`: SQLite local state (history). `internal/secrets`: Keychain. `internal/profiles`: shared + personal YAML profiles.
 

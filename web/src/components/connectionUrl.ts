@@ -22,6 +22,7 @@ export interface ConnectionUrlFields {
 export function defaultPort(kind: ConnectionKind, protocol: "http" | "native", tls: boolean): number {
   if (kind === "postgres") return 5432;
   if (kind === "redis") return 6379;
+  if (kind === "s3") return 0;
   if (protocol === "native") return tls ? 9440 : 9000;
   return tls ? 8443 : 8123;
 }
@@ -45,6 +46,12 @@ const KIND_BY_SCHEME: Record<string, { kind: ConnectionKind; tls: boolean }> = {
  */
 export function parseConnectionUrl(text: string): ConnectionUrlFields | undefined {
   const trimmedText = text.trim();
+  // s3://bucket/folder: the bucket and folder are the connection's "database"
+  const s3Path = /^s3:\/\/([^/\s]+)(\/\S*)?$/i.exec(trimmedText);
+  if (s3Path) {
+    const database = `${s3Path[1]}${(s3Path[2] ?? "").replace(/\/+$/, "")}`;
+    return { kind: "s3", host: "", portText: "", user: "", password: "", database, tls: false };
+  }
   if (!/^[a-z]+:\/\//i.test(trimmedText)) return undefined;
   let parsedUrl: URL;
   try {
@@ -91,6 +98,7 @@ export function buildConnectionUrl(
   connection: Pick<ProfileInput, "kind" | "host" | "port" | "database" | "user" | "tls" | "protocol">, password = "",
 ): string {
   const { kind, port, tls } = connection;
+  if (kind === "s3") return `s3://${connection.database}`;
   const isNative = connection.protocol === "native";
   const scheme = kind === "postgres" ? "postgres" : kind === "redis" ? (tls ? "rediss" : "redis")
     : isNative ? "clickhouse" : tls ? "https" : "http";

@@ -1,12 +1,12 @@
 import { computed, effect, signal } from "@preact/signals";
 import {
-  ALL_OBJECTS_LIMIT, ApiError, applyRedisEdit, describeObject, fetchDatabases, fetchDefinition, fetchObjects, fetchProfilePassword, fetchRedisDatabases,
+  ALL_OBJECTS_LIMIT, ApiError, applyRedisEdit, describeFiles, describeObject, fetchDatabases, fetchFiles, refreshFiles, fetchDefinition, fetchObjects, fetchProfilePassword, fetchRedisDatabases,
   fetchRedisKeys, setClipboard,
   fetchSchemas, OBJECTS_LIMIT, refreshIndex, refreshListing, searchObjects,
 } from "../api";
 import {
-  connectionKey, consolesRootKey, databaseKey, flattenConsoles, flattenExplorer, groupIdForKind, groupKey, GLOBAL_FUNCTIONS_GROUP_ID,
-  objectKey, primaryNode, schemaKey, type ExplorerDataReader, type ExplorerRow, type Loadable, type ReloadTarget,
+  connectionKey, consolesRootKey, databaseKey, fileKey, flattenConsoles, flattenExplorer, groupIdForKind, groupKey, GLOBAL_FUNCTIONS_GROUP_ID,
+  objectKey, primaryNode, schemaKey, type ExplorerDataReader, type ExplorerRow, type FileListing, type Loadable, type ReloadTarget,
 } from "../components/explorer/flatten";
 import { isDescribable, isSelectable, qualifiedName } from "../components/explorer/quoting";
 import { defaultRedisDatabaseIndex, mergeRedisKeyPages, redisDatabaseEntries, type RedisKeyListing } from "../components/explorer/redisKeys";
@@ -16,7 +16,7 @@ import {
   withoutDatabaseSelection, type DatabaseSelection, type DatabaseSelections, type IndexScope, type SelectionStorage,
 } from "../components/explorer/databaseSelection";
 import type {
-  ConsoleInfo, DatabaseInfo, DatabasesResult, DescribedColumn, ObjectDescription, ObjectKind, ObjectRef, ObjectsResult, Profile, RedisDatabasesResult, RedisType,
+  ConsoleInfo, DatabaseInfo, DatabasesResult, DescribedColumn, FileDescription, ObjectDescription, ObjectKind, ObjectRef, ObjectsResult, Profile, RedisDatabasesResult, RedisType,
   SchemaObject, SchemasResult, SearchHit,
 } from "../types";
 import { editorViewFor } from "./editorRegistry";
@@ -26,6 +26,7 @@ import { forgetSearch, rerunSearch, setSearchDatabase } from "./explorerSearch";
 import { forgetForeignKeys } from "./foreignKeys";
 import { runTableTab } from "./runner";
 import { activeTabId, editorTabs, findProfile, openRedisKeyTab, openTab, openTableTab, profiles } from "./store";
+import { quoteIdentifier } from "../components/columnFilters";
 import { loadRedisKeyTab } from "./redisKeyTab";
 import { forgetRedisSearch } from "./redisSearch";
 import { consoleLists, forgetConsoleList, loadConsoleList, openSavedConsole, startNewConsole } from "./consoles";
@@ -51,6 +52,8 @@ const objectsDataKey = (profileId: string, database: string, schema: string): st
 const descriptionDataKey = (identityKey: string): string => dataKey("E", identityKey);
 const redisDatabasesDataKey = (profileId: string): string => dataKey("RD", profileId);
 const redisKeysDataKey = (profileId: string, database: string): string => dataKey("RK", profileId, database);
+const filesDataKey = (profileId: string, folder: string): string => dataKey("F", profileId, folder);
+const fileDescriptionDataKey = (profileId: string, path: string): string => dataKey("FD", profileId, path);
 
 function setEntry(key: string, entry: DataEntry): void {
   const next = new Map(entries.peek());
@@ -114,6 +117,8 @@ const dataReader: ExplorerDataReader = {
   consoles: (profileId) => consoleLists.value.get(profileId),
   redisDatabases: (profileId) => stateOf(redisDatabasesDataKey(profileId)),
   redisKeys: (profileId, database) => stateOf(redisKeysDataKey(profileId, database)),
+  files: (profileId, folder) => stateOf(filesDataKey(profileId, folder)),
+  fileDescription: (profileId, path) => stateOf(fileDescriptionDataKey(profileId, path)),
 };
 
 function profileDialect(profile: Profile | undefined): SqlDialect {
@@ -259,6 +264,49 @@ function forgetRedisKey(profileId: string, database: string, keyName: string): v
   }
 }
 
+// ---------- S3 data (a folder's entries, page by page; a Parquet file's columns) ----------
+
+function folderNodeKey(profileId: string, folder: string): string {
+  return folder === "" ? connectionKey(profileId) : fileKey(profileId, folder);
+}
+
+export function ensureFiles(profileId: string, folder: string, force = false): Promise<void> {
+  return load<FileListing>(filesDataKey(profileId, folder), profileId, folderNodeKey(profileId, folder), async () => {
+    const page = await fetchFiles(profileId, folder);
+    return { entries: page.entries, nextToken: page.nextToken };
+  }, force);
+}
+
+function ensureFileDescription(profileId: string, path: string, force = false): Promise<void> {
+  return load<FileDescription>(fileDescriptionDataKey(profileId, path), profileId, fileKey(profileId, path), () => describeFiles(profileId, path), force);
+}
+
+/** The "Load more" row of a folder with more than one page of entries. */
+export async function loadMoreFiles(profileId: string, folder: string): Promise<void> {
+  const key = filesDataKey(profileId, folder);
+  const entry = entries.peek().get(key);
+  if (entry?.state.status !== "loaded") return;
+  const listing = entry.state.value as FileListing;
+  if (!listing.nextToken || listing.more?.status === "loading") return;
+  const replace = (next: FileListing) => {
+    const current = entries.peek().get(key);
+    if (current) setEntry(key, { ...current, state: { status: "loaded", value: next } });
+  };
+  const loadingListing: FileListing = { ...listing, more: { status: "loading" } };
+  replace(loadingListing);
+  // a refresh replaces the listing: a page that arrives for the old one is dropped
+  const isStillCurrent = () => {
+    const current = entries.peek().get(key)?.state;
+    return current?.status === "loaded" && current.value === loadingListing;
+  };
+  try {
+    const page = await fetchFiles(profileId, folder, listing.nextToken);
+    if (isStillCurrent()) replace({ entries: [...listing.entries, ...page.entries], nextToken: page.nextToken });
+  } catch (requestError) {
+    if (isStillCurrent()) replace({ ...listing, more: { status: "error", message: requestError instanceof Error ? requestError.message : String(requestError) } });
+  }
+}
+
 /** Retries one failed node (the inline "retry" link). */
 export function reloadTarget(target: ReloadTarget): Promise<void> {
   switch (target.type) {
@@ -266,6 +314,8 @@ export function reloadTarget(target: ReloadTarget): Promise<void> {
     case "consoles": return loadConsoleList(target.profileId);
     case "redisDatabases": return ensureRedisDatabases(target.profileId, true);
     case "redisKeys": return ensureRedisKeys(target.profileId, target.database, true);
+    case "files": return ensureFiles(target.profileId, target.folder, true);
+    case "fileDescription": return ensureFileDescription(target.profileId, target.path, true);
     case "schemas": return ensureSchemas(target.profileId, target.database, true);
     case "allObjects": return ensureObjects(target.profileId, target.database, target.schema, true, ALL_OBJECTS_LIMIT);
     case "objects": return ensureObjects(target.profileId, target.database, target.schema, true);
@@ -391,6 +441,7 @@ function loadChildrenOf(row: ExplorerRow): Promise<void> {
       return kind === "clickhouse" ? ensureObjects(row.profileId, row.database, "") : ensureSchemas(row.profileId, row.database);
     }
     case "schema": return ensureObjects(row.profileId, row.database, row.schema);
+    case "file": return row.entry.folder ? ensureFiles(row.profileId, row.entry.path) : ensureFileDescription(row.profileId, row.entry.path);
     case "consoles": return loadConsoleList(row.profileId); // local files: re-read on every expand
     case "object":
       return isDescribable(row.object.kind)
@@ -415,6 +466,7 @@ function hasRestoredChildren(profileId: string): boolean {
 async function openConnection(profileId: string): Promise<void> {
   // Redis: only the database list; no keyspace is scanned until a database row is expanded
   if (findProfile(profileId)?.kind === "redis") return ensureRedisDatabases(profileId);
+  if (findProfile(profileId)?.kind === "s3") return ensureFiles(profileId, "");
   await ensureDatabases(profileId);
   if (firstOpenedProfiles.has(profileId)) return;
   if (hasRestoredChildren(profileId)) { firstOpenedProfiles.add(profileId); return; } // keep the saved layout
@@ -634,6 +686,23 @@ export async function refreshConnection(profileId: string): Promise<void> {
     await Promise.all(refetches);
     return;
   }
+  if (findProfile(profileId)?.kind === "s3") {
+    // forget the server's listings and file indexes, then re-read every open folder
+    try {
+      await refreshFiles(profileId);
+    } catch (requestError) {
+      await reportRefreshFailure(requestError);
+      return;
+    }
+    const refetches: Promise<void>[] = [];
+    for (const [key, entry] of entries.peek()) {
+      if (entry.profileId !== profileId) continue;
+      if (entry.nodeKey === connectionKey(profileId) || expandedKeys.peek().has(entry.nodeKey)) refetches.push(entry.refetch());
+      else dropEntry(key);
+    }
+    await Promise.all(refetches);
+    return;
+  }
   try {
     const needsScope = findProfile(profileId)?.kind === "clickhouse";
     if (needsScope && currentIndexScope(profileId) === undefined) await ensureDatabases(profileId);
@@ -724,6 +793,43 @@ export function openObjectInNewTab(target: ExplorerObjectTarget): void {
   if (created) void runTableTab(tab);
 }
 
+// ---------- S3 file actions ----------
+
+/** A path as a table name in SQL: `"backups/2026/part-0.parquet"`. */
+export function filePathInSql(path: string): string {
+  return quoteIdentifier(path, "postgres");
+}
+
+/** Opens a Parquet file, or every Parquet file under a folder, as one table tab. */
+export function openFileTable(profileId: string, path: string): void {
+  const profile = findProfile(profileId);
+  if (!profile) return;
+  const title = path.slice(path.lastIndexOf("/") + 1) || profile.name;
+  const { tab, created } = openTableTab(profile, profile.database, { objectKind: "table", schema: "", name: path }, { title });
+  if (created) void runTableTab(tab);
+}
+
+/** Opens a console with a starting query on the file or folder. */
+export function queryFile(profileId: string, path: string): void {
+  const profile = findProfile(profileId);
+  if (!profile) return;
+  openTab(profile, { sql: `SELECT *\nFROM ${filePathInSql(path)}\nLIMIT 100;\n`, title: path.slice(path.lastIndexOf("/") + 1) || profile.name });
+}
+
+/** The s3:// address of a file or folder. */
+export function fileUrl(profileId: string, path: string): string {
+  const root = findProfile(profileId)?.database ?? "";
+  return `s3://${root}${path ? `/${path}` : ""}`;
+}
+
+export function insertTextAtCursor(text: string): void {
+  const tabId = activeTabId.peek();
+  const editorView = tabId ? editorViewFor(tabId) : undefined;
+  if (!editorView) return;
+  editorView.dispatch(editorView.state.replaceSelection(text));
+  editorView.focus();
+}
+
 // ---------- Redis key actions ----------
 
 /** Opens a key as a tab (focusing the one already open) and loads it. */
@@ -774,7 +880,7 @@ export async function openConsoleFromList(profileId: string, consoleInfo: Consol
   if (!profile) return;
   const selection = databaseSelections.peek()[profileId];
   const known = knownDatabaseInfos(profileId);
-  const stillSelected = profile.kind === "redis" || consoleInfo.database === "" || known.length === 0
+  const stillSelected = profile.kind === "redis" || profile.kind === "s3" || consoleInfo.database === "" || known.length === 0
     || selectedDatabaseNames(known, selection).has(consoleInfo.database);
   await openSavedConsole(profile, consoleInfo, stillSelected ? undefined : profile.database);
 }
@@ -785,7 +891,7 @@ export async function openConsoleFromList(profileId: string, consoleInfo: Consol
  */
 export async function openConnectionTab(profile: Profile): Promise<void> {
   const selection = databaseSelections.peek()[profile.id];
-  const defaultIsSelected = profile.kind === "redis" || selection === undefined || selection.all
+  const defaultIsSelected = profile.kind === "redis" || profile.kind === "s3" || selection === undefined || selection.all
     || selection.names.includes(profile.database);
   if (defaultIsSelected) {
     await startNewConsole(profile);
