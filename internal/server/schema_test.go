@@ -195,7 +195,7 @@ func TestSchemaRoutes(t *testing.T) {
 	if status, _ := get("/api/profiles/ch/objects?database=d&limit=abc"); status != 400 {
 		t.Errorf("bad limit: %d", status)
 	}
-	status, body = get("/api/profiles/pg/objects?database=x&schema=public&includeSystem=1&limit=99999")
+	status, body = get("/api/profiles/pg/objects?database=x&schema=public&includeSystem=1&limit=999999")
 	if status != 200 || body["truncated"] != true || fake.objectsRequest.Schema != "public" || !fake.objectsRequest.IncludeSystem || fake.objectsRequest.Limit != maxObjectLimit {
 		t.Errorf("objects %d %v %+v", status, body, fake.objectsRequest)
 	}

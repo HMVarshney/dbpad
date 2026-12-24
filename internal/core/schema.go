@@ -35,8 +35,10 @@ var AllObjectKinds = []ObjectKind{
 // DefaultObjectLimit and DefaultSearchLimit apply when a request leaves Limit at zero.
 const (
 	DefaultObjectLimit = 5000
-	// MaxObjectLimit is how many objects the manager reads and caches per listing; requests cut it to their limit.
-	MaxObjectLimit     = 20000
+	// ListingObjectLimit is how many objects the manager reads and caches per listing unless a request asks for more.
+	ListingObjectLimit = 20000
+	// MaxObjectLimit is the most a request can ask for (the explorer's "load all").
+	MaxObjectLimit     = 200000
 	DefaultSearchLimit = 200
 )
 

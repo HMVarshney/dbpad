@@ -162,7 +162,7 @@ describe("flattenExplorer (Postgres)", () => {
     const rows = flattenExplorer({
       profiles: [POSTGRES], expanded, data: reader({ ...baseData, objects: { "app|public": truncated } }),
     });
-    expect(rows.find((row) => row.type === "status")).toMatchObject({ statusKind: "note", message: "showing first 2", depth: 3 });
+    expect(rows.find((row) => row.type === "status")).toMatchObject({ statusKind: "note", message: "showing first 2", depth: 3, reload: { type: "allObjects", database: "app", schema: "public" } });
   });
 
   it("handles 20,000 tables quickly", () => {

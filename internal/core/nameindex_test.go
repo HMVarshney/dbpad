@@ -632,6 +632,24 @@ func TestCloseProfileCancelsBuildAndForgetDeletesRows(t *testing.T) {
 	}
 }
 
+func TestLoadAllReadsPastACutListing(t *testing.T) {
+	metadata := openTestStore(t)
+	source := newFakeIndexSource()
+	manager := newIndexManager(t, source, metadata)
+	ctx := context.Background()
+	cut := []byte(`{"schemas":[{"name":"shop","objects":[{"kind":"table","name":"a"}]}],"truncated":true}`)
+	if err := metadata.SaveListing(ctx, "ch", "shop", "", "objects", cut, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if result, err := manager.Objects(ctx, "ch", core.ObjectsRequest{Database: "shop", Limit: 1}); err != nil || !result.Truncated || source.listObjectsCalls.Load() != 0 {
+		t.Fatalf("a small request uses the cut cache: %v %+v", err, result)
+	}
+	all, err := manager.Objects(ctx, "ch", core.ObjectsRequest{Database: "shop", Limit: core.MaxObjectLimit})
+	if err != nil || all.Truncated || len(all.Schemas[0].Objects) != 5 || source.listObjectsCalls.Load() != 1 {
+		t.Fatalf("load all must read the server: %v %+v", err, all)
+	}
+}
+
 func TestListingsAreCachedAndRefreshedOnlyOnRequest(t *testing.T) {
 	metadata := openTestStore(t)
 	source := newFakeIndexSource()
