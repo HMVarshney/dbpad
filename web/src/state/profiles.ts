@@ -44,6 +44,23 @@ export async function reloadProfiles(): Promise<Profile[]> {
   return fetchedProfiles;
 }
 
+export const importUrlsOpen = signal(false);
+
+/** Creates each connection; returns what went wrong, one line per connection that was not created. */
+export async function importConnections(submissions: readonly ProfileSubmission[]): Promise<string[]> {
+  const failures: string[] = [];
+  // one at a time: each password is a Keychain write
+  for (const submission of submissions) {
+    try {
+      await createProfile(submission);
+    } catch (requestError) {
+      failures.push(`${submission.name}: ${requestError instanceof Error ? requestError.message : String(requestError)}`);
+    }
+  }
+  await reloadProfiles();
+  return failures;
+}
+
 export async function createConnection(profileSubmission: ProfileSubmission): Promise<void> {
   const createdProfile = await createProfile(profileSubmission);
   await reloadProfiles();
