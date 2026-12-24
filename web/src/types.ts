@@ -148,6 +148,8 @@ export type ObjectKind =
   | "table" | "partitioned_table" | "partition" | "view" | "materialized_view" | "foreign_table" | "sequence"
   | "function" | "procedure" | "aggregate" | "trigger_function" | "type" | "dictionary";
 
+export interface ReadEstimate { database: string; table: string; rows: number }
+
 export interface DatabaseInfo { name: string; isDefault: boolean }
 
 export interface SchemaSummary { name: string; comment?: string; counts?: Partial<Record<ObjectKind, number>> }

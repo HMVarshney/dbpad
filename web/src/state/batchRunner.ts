@@ -6,6 +6,7 @@ import { cancelQuery, closeSession } from "../api";
 import type { Statement } from "../types";
 import { createSlotLimiter, startBatch, type AcquireSlot, type StatementOutcome } from "./batchRun";
 import { confirmDialog } from "./dialogs";
+import { confirmHeavyReads } from "./heavyRead";
 import { confirmDiscardPending, countPendingChanges } from "./edits";
 import { loadForeignKeysForResult } from "./foreignKeys";
 import { carryGridScroll } from "./gridScroll";
@@ -82,6 +83,8 @@ export async function runBatch(editorTab: EditorTab, statements: readonly Statem
     });
     if (!confirmed || !isStillReady()) return;
   }
+
+  if (!(await confirmHeavyReads(editorTab, statements.map((statement) => statement.text))) || !isStillReady()) return;
 
   // results that existed before this batch may be overwritten by a statement with the same text
   const olderResults = tabRuntime.resultTabs.peek().filter((resultTab) => resultTab.state.peek() !== "running");

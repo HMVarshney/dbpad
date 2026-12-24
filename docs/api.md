@@ -197,6 +197,7 @@ objects, searched in a few ms).
 | `GET /objects` | `database`, `schema`, `includeSystem?`, `limit?` | `ObjectsResult` (has `cachedAt`) |
 | `GET /search` | `q`, `database?`, `databases?` \| `allDatabases?` (ClickHouse: one of them required), `kinds?`, `limit?`, `includeSystem?` | `SearchResult` |
 | `GET /object` | `database?`, `schema`, `name`, `kind`, `arguments?` | `ObjectDescription` (live) |
+| `POST /estimate` | body `{ database, sql }` | `{ tables: [{ database, table, rows }] }` — ClickHouse `EXPLAIN ESTIMATE` (3 s limit, nothing is run); `422` for other kinds |
 | `GET /definition` | same as `/object` | `ObjectDefinition` (live) |
 | `POST /refresh` | `database?`, `schema?`, `includeSystem?` | `{ cachedAt }` — re-reads one listing, see below |
 | `POST /index/refresh` | `databases?` \| `allDatabases?` (ClickHouse: one of them required) | `202 { started: boolean }` (`false` for Postgres: no index) |

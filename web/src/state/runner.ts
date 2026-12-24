@@ -11,6 +11,7 @@ import { highlightRange } from "../components/editorHighlight";
 import type { Statement } from "../types";
 import { confirmDiscardPending } from "./edits";
 import { confirmDialog } from "./dialogs";
+import { confirmHeavyReads } from "./heavyRead";
 import { classifyStatement } from "./statementKind";
 import { buildWritePreview } from "./writePreview";
 import { buildExplainSql, type ExplainMode } from "./explainModel";
@@ -83,6 +84,7 @@ async function runStatements(editorTab: EditorTab, statementTexts: string[], opt
 
   // a table tab's generated query is always a read
   if (!tableSeed && !(await confirmClickHouseWrites(editorTab, statementTexts))) return;
+  if (!(await confirmHeavyReads(editorTab, statementTexts))) return;
 
   // Results made during this call are never matched again (two identical statements of one Run all keep both results).
   const createdThisRun = new Set<string>();

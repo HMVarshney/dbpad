@@ -137,6 +137,7 @@ func New(config Config) http.Handler {
 	mux.HandleFunc("GET /api/profiles/{id}/object", apiServer.handleObject)
 	mux.HandleFunc("GET /api/profiles/{id}/definition", apiServer.handleDefinition)
 	mux.HandleFunc("GET /api/profiles/{id}/foreign-keys", apiServer.handleForeignKeys)
+	mux.HandleFunc("POST /api/profiles/{id}/estimate", apiServer.handleEstimate)
 	mux.HandleFunc("GET /api/profiles/{id}/activity", apiServer.handleActivity)
 	mux.HandleFunc("POST /api/profiles/{id}/activity/cancel", apiServer.handleActivityCancel)
 	mux.HandleFunc("POST /api/profiles/{id}/refresh", apiServer.handleRefreshListing)
