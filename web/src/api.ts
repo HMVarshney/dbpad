@@ -3,7 +3,7 @@ import type {
   ObjectDescription, ObjectRef, ObjectsResult, Profile, ProfileSubmission, ReadEstimate, RunRequest, SchemasResult, SearchResult,
   Statement, StreamEvent, TestSubmission, DialogFilter, DumpInspection, ExportDataRequest, ExportDumpRequest, JobEvent, JobStartResult,
   RestoreRequest, ToolsResult, RedisCommandResult, RedisDatabasesResult, RedisEditRequest, RedisKeyDetail, RedisKeyPage,
-  RedisValuePage, FileDescription, FilePage,
+  RedisValuePage, FileContent, FileDescription, FilePage,
 } from "./types";
 import { indexScopeParams, type IndexScope } from "./components/explorer/databaseSelection";
 
@@ -442,6 +442,11 @@ export function fetchFiles(profileId: string, path: string, token = ""): Promise
 
 export function describeFiles(profileId: string, path: string): Promise<FileDescription> {
   return requestJson("GET", filesPath(profileId, "/describe", path));
+}
+
+/** A text or image file's content, for the preview. */
+export function fetchFileContent(profileId: string, path: string): Promise<FileContent> {
+  return requestJson("GET", filesPath(profileId, "/content", path));
 }
 
 /** Forgets the cached listings and file indexes of a connection. */

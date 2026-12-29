@@ -72,6 +72,20 @@ func (apiServer *server) handleFilesDescribe(w http.ResponseWriter, r *http.Requ
 	writeJSON(w, http.StatusOK, description)
 }
 
+// GET /api/profiles/{id}/files/content?path=<file>
+func (apiServer *server) handleFilesContent(w http.ResponseWriter, r *http.Request) {
+	fileSource, ok := apiServer.fileSourceFor(w, r)
+	if !ok {
+		return
+	}
+	content, err := fileSource.ReadFile(r.Context(), r.URL.Query().Get("path"))
+	if err != nil {
+		writeFileError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, content)
+}
+
 // POST /api/profiles/{id}/files/refresh forgets cached listings and file indexes.
 func (apiServer *server) handleFilesRefresh(w http.ResponseWriter, r *http.Request) {
 	fileSource, ok := apiServer.fileSourceFor(w, r)

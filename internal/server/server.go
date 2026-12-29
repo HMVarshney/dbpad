@@ -159,6 +159,7 @@ func New(config Config) http.Handler {
 	mux.HandleFunc("POST /api/profiles/{id}/redis/command", apiServer.handleRedisCommand)
 	mux.HandleFunc("GET /api/profiles/{id}/files", apiServer.handleFiles)
 	mux.HandleFunc("GET /api/profiles/{id}/files/describe", apiServer.handleFilesDescribe)
+	mux.HandleFunc("GET /api/profiles/{id}/files/content", apiServer.handleFilesContent)
 	mux.HandleFunc("POST /api/profiles/{id}/files/refresh", apiServer.handleFilesRefresh)
 	mux.HandleFunc("GET /api/history", apiServer.handleHistory)
 	mux.HandleFunc("/", apiServer.handleStatic)

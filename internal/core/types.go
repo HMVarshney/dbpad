@@ -16,7 +16,7 @@ const (
 	KindPostgres   Kind = "postgres"
 	KindClickHouse Kind = "clickhouse"
 	KindRedis      Kind = "redis"
-	// KindS3 is a bucket (or a folder of one) whose Parquet files are queried in place.
+	// KindS3 is a bucket (or a folder of one) whose Parquet, CSV, TSV and JSON files are queried in place.
 	KindS3 Kind = "s3"
 )
 

@@ -450,6 +450,55 @@ CRLF, header row), TSV (`\t`/`\n` escaped), JSON (array of objects), JSON Lines,
 `` `x` ``/`\'`; table = the table tab's table or `exported`; containers are quoted JSON text), Markdown. NULL: empty (or `\N`
 with `nullAsBackslashN`) for CSV/TSV, `null` in JSON, `NULL` in SQL/Markdown; big integers arrive as strings.
 
+## S3 files
+
+`s3` profiles only (other kinds `422`, unknown profile `404`, S3 and file errors `502 {message}`). `path` is relative to
+the connection's folder. Listings used by SQL are cached for a minute; `refresh` drops them.
+
+| Request | Body | Response |
+| --- | --- | --- |
+| `GET /api/profiles/{id}/files?path=<folder>&token=<next page>` | — | `{ entries: FileEntry[], nextToken?: string }`: one folder, a page at a time (no `token` = the first) |
+| `GET /api/profiles/{id}/files/describe?path=<file or folder>` | — | `{ path, columns: ColumnDescription[], files: number, bytes: number }` of the table the path stands for |
+| `GET /api/profiles/{id}/files/content?path=<file>` | — | `FileContent`: a read-only preview of one file |
+| `POST /api/profiles/{id}/files/refresh` | — | `204`; forgets cached listings and file indexes |
+
+```ts
+interface FileEntry {
+  name: string;
+  path: string;                        // a folder's ends with "/"
+  folder: boolean;
+  size: number;
+  archived?: boolean;                  // in Glacier: cannot be read until restored in AWS
+  modifiedAt?: string;
+  view?: "table" | "text" | "image";   // files only; absent = no known way (it can still be tried as text)
+}
+
+interface FileContent {
+  path: string;
+  kind: "text" | "image";
+  text?: string;                       // kind "text" (also "" for an empty file)
+  mime?: string;                       // kind "image"
+  base64?: string;                     // kind "image"
+  size: number;                        // stored size (compressed, if it is)
+  truncated: boolean;                  // something was left out
+}
+```
+
+**Tables** (`view: "table"`): Parquet (`.parquet .parq .pq`), CSV (`.csv`), TSV (`.tsv .tab`) and JSON (`.json .jsonl
+.ndjson`), all but Parquet also as `.gz` / `.zst`. In SQL a table name is a file, a folder or a `*` pattern. A table has
+one format: of a folder or a pattern the first present of Parquet, CSV, TSV, JSON is read and the other files are ignored.
+CSV, TSV and JSON tables span at most 1000 files. The experimental engine reads Parquet only.
+
+- CSV and TSV over 8 MiB (1 MiB when compressed) take their column types from the first rows. When a later value turns out
+  not to fit (a fraction or a text in a whole-number column), the statement runs again with types taken from all of the
+  data. A time after the date in a column that began as plain dates is still cut off. Smaller tables are typed from all of
+  their data.
+- JSON is always typed from all of its data, so showing its first rows reads all of it.
+
+**Content**: images (`.png .jpg .jpeg .gif .webp`) come whole, up to 20 MiB. Every other file is tried as text, whatever
+its extension: at most the first 1 MiB is fetched; `.gz` / `.zst` are unpacked, up to 1 MiB of text. UTF-8 (a BOM is
+removed), UTF-16 with a BOM, else Latin-1; a file with NUL bytes is `502 this is not a text file`.
+
 ## Saved consoles
 
 Each console is a `.sql` file at `<dataDir>/consoles/<connection id>/<name>.sql` plus a sidecar `.consoles.json` (see `docs/decisions.md`). Ids are opaque; the client never sends paths.

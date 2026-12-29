@@ -5,12 +5,13 @@ import {
   canOpenAsTable, copyConnectionUrl, copyText, filePathInSql, fileUrl, insertTextAtCursor, openFileTable, queryFile, databaseSelections, deleteRedisKey, openRedisKey, insertNameAtCursor, knownDatabaseInfos, openConnectionTab, openConsoleFromList, openDatabasePicker, openObjectInNewTab,
   openQueryTabHere, quotedNameOf, refreshConnection, refreshNode, showDefinition, type ExplorerObjectTarget,
 } from "../../state/explorer";
+import { openFilePreview } from "../../state/filePreview";
 import { activityDialog, exportDumpDialog, restoreDialog, toolsDialog } from "../../state/dumpDialogs";
 import { findProfile } from "../../state/store";
 import type { ConsoleInfo, FileEntry, Profile } from "../../types";
 import type { ContextMenuItem } from "./ContextMenu";
 import { newTabDatabase } from "./databaseSelection";
-import { isParquetFile, type ExplorerRow } from "./flatten";
+import type { ExplorerRow } from "./flatten";
 
 const DUMPABLE_KINDS = new Set(["table", "partitioned_table", "partition", "view", "materialized_view", "foreign_table"]);
 
@@ -56,14 +57,23 @@ export function redisKeyMenuItems(target: { profileId: string; database: string;
 
 /** Context menu of an S3 folder or file. */
 export function fileMenuItems(profileId: string, entry: FileEntry): ContextMenuItem[] {
-  const readable = entry.folder || isParquetFile(entry.name);
+  const openItems: ContextMenuItem[] = [];
+  if (entry.folder || entry.view === "table") {
+    openItems.push(
+      {
+        label: entry.folder ? "Open as one table" : "Open",
+        title: entry.folder ? "Every table file in this folder, read as one table (one format: Parquet, else CSV, TSV, JSON)" : undefined,
+        onSelect: () => openFileTable(profileId, entry.path),
+      },
+      { label: "Query in a new console", onSelect: () => queryFile(profileId, entry.path) },
+    );
+  }
+  if (!entry.folder) {
+    // on a table file this is the way out when it cannot be parsed
+    openItems.push({ label: entry.view === "image" ? "View image" : "View as text", onSelect: () => { void openFilePreview(profileId, entry.path); } });
+  }
   return [
-    {
-      label: entry.folder ? "Open as one table" : "Open", disabled: !readable,
-      title: entry.folder ? "Every Parquet file in this folder, read as one table" : readable ? undefined : "Only Parquet files can be opened",
-      onSelect: () => openFileTable(profileId, entry.path),
-    },
-    { label: "Query in a new console", disabled: !readable, onSelect: () => queryFile(profileId, entry.path) },
+    ...openItems,
     { label: "Copy path", separatorBefore: true, onSelect: () => { void copyText(entry.path); } },
     { label: "Copy s3:// address", onSelect: () => { void copyText(fileUrl(profileId, entry.path)); } },
     { label: "Insert path at cursor", onSelect: () => insertTextAtCursor(filePathInSql(entry.path)) },
@@ -118,7 +128,7 @@ export function connectionMenuItems(profile: Profile): ContextMenuItem[] {
   const items: ContextMenuItem[] = [
     { label: isRedis ? "New Redis console" : "New query tab", onSelect: () => { void openConnectionTab(profile); } },
     { label: "Open console list…", onSelect: () => { consolePicker.value = { profileId: profile.id }; } },
-    ...(profile.kind === "s3" ? [{ label: "Open as one table", title: "Every Parquet file of the connection's folder", onSelect: () => openFileTable(profile.id, "") }] : []),
+    ...(profile.kind === "s3" ? [{ label: "Open as one table", title: "Every table file of the connection's folder, read as one table (one format: Parquet, else CSV, TSV, JSON)", onSelect: () => openFileTable(profile.id, "") }] : []),
     ...(isPlain ? [] : [{ label: "Choose databases…", onSelect: () => openDatabasePicker(profile.id) }]),
     { label: isPlain ? "Refresh" : "Refresh all", onSelect: () => { void refreshConnection(profile.id); } },
     ...(isPlain ? [] : [{ label: "Running queries…", separatorBefore: true, onSelect: () => { activityDialog.value = { profileId: profile.id }; } }]),

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { ChevronDown, ChevronRight, Copy, Eye, File, FileText, KeyRound, Lock, Pencil, RefreshCw, SquareTerminal, Table2, Trash2 } from "lucide-preact";
+import { ChevronDown, ChevronRight, Copy, Eye, File, FileText, Image as ImageIcon, KeyRound, Lock, Pencil, RefreshCw, SquareTerminal, Table2, Trash2 } from "lucide-preact";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   collapseRow, expandRow, explorerRows, loadMoreFiles, loadMoreRedisKeys, openConnectionTab, openFileTable, openConsoleFromList, openDatabasePicker, openObjectInNewTab,
@@ -8,12 +8,13 @@ import {
 } from "../../state/explorer";
 import { renameConsoleDialog } from "../../state/consoleDialogs";
 import { connectionForm, deleteConnection } from "../../state/profiles";
+import { openFilePreview } from "../../state/filePreview";
 import { findProfile, profileColor } from "../../state/store";
-import type { Profile } from "../../types";
+import type { FileView, Profile } from "../../types";
 import { showContextMenu } from "./ContextMenu";
 import { compactCount, formatAge, formatBytes } from "./format";
 import { DatabaseIcon, KindIcon, SchemaIcon } from "./KindIcon";
-import { isParquetFile, type ExplorerRow, type ReloadTarget } from "./flatten";
+import type { ExplorerRow, ReloadTarget } from "./flatten";
 import { isSelectable } from "./quoting";
 import { connectionMenuItems, consoleMenuItems, databaseOrSchemaMenuItems, fileMenuItems, objectMenuItems, redisKeyMenuItems } from "./menus";
 import { RedisKeyBadge } from "./RedisKeyBadge";
@@ -42,10 +43,18 @@ function openRow(row: ExplorerRow): void {
   } else if (row.type === "fileMore") {
     void loadMoreFiles(row.profileId, row.folder);
   } else if (row.type === "file" && !row.entry.folder) {
-    if (isParquetFile(row.entry.name)) openFileTable(row.profileId, row.entry.path);
+    if (row.entry.view === "table") openFileTable(row.profileId, row.entry.path);
+    else void openFilePreview(row.profileId, row.entry.path);
   } else {
     toggleRow(row);
   }
+}
+
+function FileIcon({ view }: { view?: FileView }) {
+  if (view === "table") return <Table2 size={13} class="shrink-0 text-hue-blue" />;
+  if (view === "text") return <FileText size={13} class="shrink-0 text-fg-muted" />;
+  if (view === "image") return <ImageIcon size={13} class="shrink-0 text-fg-muted" />;
+  return <File size={13} class="shrink-0 text-fg-muted" />;
 }
 
 function ConnectionRowContent(
@@ -202,7 +211,7 @@ function RowContent({ row, onSetPassword }: { row: ExplorerRow; onSetPassword: (
             <SchemaIcon />
             <span class="truncate">{row.entry.name}</span>
             <button
-              class="btn ml-auto hidden !p-0.5 group-hover:inline-flex" title="Open every Parquet file in this folder as one table"
+              class="btn ml-auto hidden !p-0.5 group-hover:inline-flex" title="Open the table files in this folder as one table"
               aria-label={`Open ${row.entry.name} as one table`} data-testid="open-folder-table"
               onClick={(clickEvent) => { clickEvent.stopPropagation(); openFileTable(row.profileId, row.entry.path); }}
             ><Table2 size={12} /></button>
@@ -211,8 +220,8 @@ function RowContent({ row, onSetPassword }: { row: ExplorerRow; onSetPassword: (
       }
       return (
         <>
-          {isParquetFile(row.entry.name) ? <Table2 size={13} class="shrink-0 text-hue-blue" /> : <File size={13} class="shrink-0 text-fg-muted" />}
-          <span class={`truncate ${isParquetFile(row.entry.name) ? "" : "text-fg-muted"}`}>{row.entry.name}</span>
+          <FileIcon view={row.entry.view} />
+          <span class={`truncate ${row.entry.view ? "" : "text-fg-muted"}`}>{row.entry.name}</span>
           {row.entry.archived && (
             <span class="shrink-0 rounded bg-bg-3 px-1 text-[10px] text-fg-muted" title="In Glacier: it has to be restored in AWS before it can be read">archived</span>
           )}

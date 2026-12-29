@@ -241,10 +241,9 @@ the Keychain, tabs, the virtual grid, the value viewer and history.
   - message browser: from offset / timestamp / latest N, partition filter, key/value search, decoded as
     JSON / string / Avro / Protobuf (schema registry later), shown in the grid with the value viewer;
   - produce a message (prod-guarded, previewed); reset consumer group offsets (prod-guarded, previewed).
-- **S3**, via `aws-sdk-go-v2`. Built (2026-12-24, see `docs/decisions.md`): folder navigation, Parquet files and folders as
-  table tabs, SQL over them in DuckDB (or dbpad's own experimental engine). Still open:
+- **S3**, via `aws-sdk-go-v2`. Built (2026-12-24, see `docs/decisions.md`): folder navigation, Parquet, CSV, TSV and JSON files and folders as
+  table tabs, a preview of text files and images, SQL over them in DuckDB (or dbpad's own experimental engine). Still open:
   - a bucket list (a connection names its bucket today);
-  - preview of other files: text/JSON pretty-printed, CSV/TSV/JSON Lines head in the grid, images inline;
   - download, upload, copy presigned URL;
   - delete and overwrite (prod-guarded, confirmed with the full key list).
 

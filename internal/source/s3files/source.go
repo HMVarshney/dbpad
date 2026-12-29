@@ -1,4 +1,5 @@
-// Package s3files is the S3 module: it browses a bucket and runs SQL over its Parquet files in place.
+// Package s3files is the S3 module: it browses a bucket, runs SQL over its Parquet, CSV, TSV and JSON files in place,
+// and previews text and images.
 package s3files
 
 import (
@@ -29,6 +30,8 @@ const (
 	listingLife = time.Minute
 	// maxTableFiles bounds the files one table may span.
 	maxTableFiles = 50000
+	// maxTextTableFiles bounds a CSV, TSV or JSON table: DuckDB has to open every one of its files to line up the columns.
+	maxTextTableFiles = 1000
 	// indexCacheFiles is how many file indexes stay in memory.
 	indexCacheFiles = 4096
 )
@@ -58,9 +61,10 @@ type engine interface {
 }
 
 type listing struct {
-	files []parquetscan.File
-	root  string // the folder partition folders are counted from
-	at    time.Time
+	files  []parquetscan.File
+	root   string // the folder partition folders are counted from
+	format tableFormat
+	at     time.Time
 }
 
 var (
@@ -276,7 +280,7 @@ func (source *Source) ListFiles(ctx context.Context, folder string, pageToken st
 		path := relative(key)
 		page.Entries = append(page.Entries, core.FileEntry{
 			Name: path[strings.LastIndexByte(path, '/')+1:], Path: path, Size: aws.ToInt64(object.Size), ModifiedAt: object.LastModified,
-			Archived: archived(object.StorageClass),
+			Archived: archived(object.StorageClass), View: kindOf(path).view,
 		})
 	}
 	if aws.ToBool(listed.IsTruncated) {

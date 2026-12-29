@@ -4,6 +4,7 @@ import { ConnectionForm } from "./components/ConnectionForm";
 import { EditorPane } from "./components/EditorPane";
 import { ExportDataDialog } from "./components/ExportDataDialog";
 import { ExportDumpDialog } from "./components/ExportDumpDialog";
+import { FilePreviewDialog } from "./components/FilePreviewDialog";
 import { JobPanel } from "./components/JobPanel";
 import { RestoreDialog } from "./components/RestoreDialog";
 import { ToolsDialog } from "./components/ToolsDialog";
@@ -13,6 +14,7 @@ import { HistoryPanel } from "./components/HistoryPanel";
 import { Home } from "./components/Home";
 import { Sidebar } from "./components/Sidebar";
 import { Splitter } from "./components/Splitter";
+import { filePreview } from "./state/filePreview";
 import { focusExplorerSearch } from "./components/explorer/SearchPanel";
 import { persistSidebarWidth, resizeSidebar } from "./state/layout";
 import { TabBar } from "./components/TabBar";
@@ -82,6 +84,7 @@ export function App() {
       {exportDumpDialog.value && <ExportDumpDialog {...exportDumpDialog.value} />}
       {exportDataDialog.value && <ExportDataDialog source={exportDataDialog.value} />}
       {toolsDialog.value && <ToolsDialog />}
+      {filePreview.value && <FilePreviewDialog key={`${filePreview.value.profileId}/${filePreview.value.path}`} preview={filePreview.value} />}
       {importUrlsOpen.value && <ImportUrlsDialog />}
       <JobPanel />
       {connectionForm.value &&<ConnectionForm request={connectionForm.value} onClose={() => { connectionForm.value = null; }} />}

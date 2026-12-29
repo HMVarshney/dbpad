@@ -8,7 +8,7 @@ import (
 	"dbpad/internal/sqlengine"
 )
 
-// nativeEngine is dbpad's own SQL engine (experimental): it reads the Parquet files itself.
+// nativeEngine is dbpad's own SQL engine (experimental): it reads Parquet files itself, and no other format.
 type nativeEngine struct{ source *Source }
 
 // Table makes the engine the SQL engine's catalog: a table is a path under the connection's folder.

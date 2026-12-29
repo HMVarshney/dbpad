@@ -264,7 +264,7 @@ function forgetRedisKey(profileId: string, database: string, keyName: string): v
   }
 }
 
-// ---------- S3 data (a folder's entries, page by page; a Parquet file's columns) ----------
+// ---------- S3 data (a folder's entries, page by page; a table file's columns) ----------
 
 function folderNodeKey(profileId: string, folder: string): string {
   return folder === "" ? connectionKey(profileId) : fileKey(profileId, folder);
@@ -806,7 +806,7 @@ function fileTitle(path: string): string {
   return trimmed.slice(trimmed.lastIndexOf("/") + 1);
 }
 
-/** Opens a Parquet file, or every Parquet file under a folder, as one table tab. */
+/** Opens a table file, or every table file under a folder (one format), as one table tab. */
 export function openFileTable(profileId: string, path: string): void {
   const profile = findProfile(profileId);
   if (!profile) return;

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/xml"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -24,6 +25,10 @@ import (
 type fakeS3 struct {
 	root     string
 	requests atomic.Int64
+	// served counts the bytes of file content sent.
+	served atomic.Int64
+	// classes are the storage classes of the keys that are not in the standard one.
+	classes map[string]string
 	// aliases are extra keys served from another key's file (names a disk cannot hold, such as one starting with "/").
 	aliases map[string]string
 }
@@ -40,6 +45,7 @@ type listObject struct {
 	LastModified string
 	ETag         string
 	Size         int64
+	StorageClass string `xml:",omitempty"`
 }
 type listPrefix struct{ Prefix string }
 
@@ -53,26 +59,45 @@ func (fake *fakeS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if actual, isAlias := fake.aliases[key]; isAlias {
 		key = actual
 	}
-	content, err := os.ReadFile(filepath.Join(fake.root, filepath.FromSlash(key)))
+	file, err := os.Open(filepath.Join(fake.root, filepath.FromSlash(key)))
 	if err != nil {
 		w.WriteHeader(http.StatusNotFound)
 		fmt.Fprint(w, `<Error><Code>NoSuchKey</Code><Message>no such key</Message></Error>`)
 		return
 	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || info.IsDir() {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	size := info.Size()
 	w.Header().Set("ETag", `"v1"`)
+	if class := fake.classes[key]; class != "" {
+		w.Header().Set("x-amz-storage-class", class)
+	}
 	if r.Method == http.MethodHead {
-		w.Header().Set("Content-Length", strconv.Itoa(len(content)))
+		w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
 		return
 	}
-	var from, to int
+	var from, to int64
 	if _, err := fmt.Sscanf(r.Header.Get("Range"), "bytes=%d-%d", &from, &to); err == nil {
-		to = min(to, len(content)-1)
-		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", from, to, len(content)))
+		// as S3: no byte of the range is in the object (any range of an empty one)
+		if from >= size {
+			w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
+			fmt.Fprint(w, `<Error><Code>InvalidRange</Code><Message>range not satisfiable</Message></Error>`)
+			return
+		}
+		to = min(to, size-1)
+		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", from, to, size))
+		w.Header().Set("Content-Length", strconv.FormatInt(to-from+1, 10))
 		w.WriteHeader(http.StatusPartialContent)
-		_, _ = w.Write(content[from : to+1])
+		sent, _ := io.Copy(w, io.NewSectionReader(file, from, to-from+1))
+		fake.served.Add(sent)
 		return
 	}
-	_, _ = w.Write(content)
+	sent, _ := io.Copy(w, file)
+	fake.served.Add(sent)
 }
 
 func (fake *fakeS3) list(w http.ResponseWriter, r *http.Request) {
@@ -107,7 +132,7 @@ func (fake *fakeS3) list(w http.ResponseWriter, r *http.Request) {
 			actual = target
 		}
 		info, _ := os.Stat(filepath.Join(fake.root, filepath.FromSlash(actual)))
-		result.Contents = append(result.Contents, listObject{Key: key, LastModified: "2026-01-01T00:00:00.000Z", ETag: `"v1"`, Size: info.Size()})
+		result.Contents = append(result.Contents, listObject{Key: key, LastModified: "2026-01-01T00:00:00.000Z", ETag: `"v1"`, Size: info.Size(), StorageClass: fake.classes[actual]})
 	}
 	w.Header().Set("Content-Type", "application/xml")
 	_ = xml.NewEncoder(w).Encode(result)
@@ -150,6 +175,29 @@ type collected struct {
 func (sink *collected) Columns(columns []core.Column) error { sink.columns = columns; return nil }
 func (sink *collected) Rows(rows [][]any) error             { sink.rows = append(sink.rows, rows...); return nil }
 
+// openOffline opens a source over the fake without starting DuckDB; its bucket folder "backups" holds what is in files.
+func openOffline(t *testing.T, engine string, files map[string]string) (*Source, *fakeS3) {
+	t.Helper()
+	fake := &fakeS3{root: t.TempDir(), aliases: map[string]string{}, classes: map[string]string{}}
+	for name, content := range files {
+		writeFile(t, filepath.Join(fake.root, "backups", filepath.FromSlash(name)), content)
+	}
+	if err := os.MkdirAll(filepath.Join(fake.root, "backups"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return openServed(t, engine, fake), fake
+}
+
+func writeFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func openFake(t *testing.T, engine string) (*Source, *fakeS3) {
 	t.Helper()
 	fake := &fakeS3{root: t.TempDir(), aliases: map[string]string{"backups//odd.parquet": "backups/one.parquet"}}
@@ -159,6 +207,13 @@ func openFake(t *testing.T, engine string) (*Source, *fakeS3) {
 	if err := os.WriteFile(filepath.Join(fake.root, "backups", "sales", "_SUCCESS"), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
+	source := openServed(t, engine, fake)
+	startDuckDB(t, source)
+	return source, fake
+}
+
+func openServed(t *testing.T, engine string, fake *fakeS3) *Source {
+	t.Helper()
 	server := httptest.NewServer(fake)
 	t.Cleanup(server.Close)
 	host, portText, _ := net.SplitHostPort(strings.TrimPrefix(server.URL, "http://"))
@@ -168,7 +223,11 @@ func openFake(t *testing.T, engine string) (*Source, *fakeS3) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = opened.Close() })
-	source := opened.(*Source)
+	return opened.(*Source)
+}
+
+func startDuckDB(t *testing.T, source *Source) {
+	t.Helper()
 	if duck, isDuck := source.engine.(*duckEngine); isDuck {
 		_, done, err := duck.use(context.Background())
 		if err != nil && os.Getenv("DBPAD_SKIP_DUCKDB_TESTS") != "" {
@@ -179,7 +238,6 @@ func openFake(t *testing.T, engine string) (*Source, *fakeS3) {
 		}
 		done()
 	}
-	return source, fake
 }
 
 func query(t *testing.T, source *Source, statement string, rowCap int) (*collected, core.QuerySummary) {
@@ -270,13 +328,13 @@ func browseAndQuery(t *testing.T, engine string) {
 func TestErrorsSayWhatToDo(t *testing.T) {
 	cases := map[string]map[string]string{
 		core.EngineExperimental: {
-			`select * from nothing`:            "no Parquet files",
+			`select * from nothing`:            "no table files",
 			`drop table sales`:                 "read-only",
 			`select nope from "one.parquet"`:   "columns here: id, brand, price",
 			`select * from "sales" where id =`: "ends too early",
 		},
 		"": {
-			`select * from nothing`:                                          "no Parquet files",
+			`select * from nothing`:                                          "no table files",
 			`drop table sales`:                                               "read-only",
 			`copy (select 1) to 's3://bucket/backups/x.csv'`:                 "read-only",
 			`explain analyze copy (select 1) to 's3://bucket/backups/x.csv'`: "read-only",
@@ -285,14 +343,16 @@ func TestErrorsSayWhatToDo(t *testing.T) {
 		},
 	}
 	for engine, statements := range cases {
-		source, _ := openFake(t, engine)
-		session, _ := source.OpenSession(context.Background())
-		for statement, want := range statements {
-			_, err := session.Query(context.Background(), core.QueryRequest{QueryID: "q", SQL: statement, RowCap: 10}, &collected{})
-			if err == nil || !strings.Contains(err.Error(), want) {
-				t.Errorf("engine %q: %s: got %v, want an error containing %q", engine, statement, err, want)
+		t.Run("engine="+engine, func(t *testing.T) {
+			source, _ := openFake(t, engine)
+			session, _ := source.OpenSession(context.Background())
+			for statement, want := range statements {
+				_, err := session.Query(context.Background(), core.QueryRequest{QueryID: "q", SQL: statement, RowCap: 10}, &collected{})
+				if err == nil || !strings.Contains(err.Error(), want) {
+					t.Errorf("%s: got %v, want an error containing %q", statement, err, want)
+				}
 			}
-		}
+		})
 	}
 }
 

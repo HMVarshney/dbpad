@@ -28,7 +28,7 @@ export interface ExplorerDataReader {
   redisKeys?(profileId: string, databaseIndex: string): Loadable<RedisKeyListing> | undefined;
   /** S3: the entries of one folder loaded so far (`folder` "" = the connection's folder). */
   files?(profileId: string, folder: string): Loadable<FileListing> | undefined;
-  /** S3: the columns of a Parquet file. */
+  /** S3: the columns of a table file. */
   fileDescription?(profileId: string, path: string): Loadable<FileDescription> | undefined;
 }
 
@@ -37,10 +37,6 @@ export interface FileListing {
   entries: FileEntry[];
   nextToken?: string;
   more?: { status: "loading" } | { status: "error"; message: string };
-}
-
-export function isParquetFile(name: string): boolean {
-  return /\.(parquet|parq|pq)$/i.test(name);
 }
 
 // ---------- node keys ----------
@@ -132,7 +128,7 @@ export type ExplorerRow = { key: string; depth: number } & (
     type: "redisMore"; profileId: string; database: string; loadedCount: number; totalCount?: number;
     status: "idle" | "loading" | "error"; message?: string;
   }
-  /** S3: a folder (expands to its entries) or a file (a Parquet file expands to its columns). */
+  /** S3: a folder (expands to its entries) or a file (a table file expands to its columns). */
   | { type: "file"; profileId: string; entry: FileEntry; expandable: boolean; expanded: boolean }
   | {
     type: "fileMore"; profileId: string; folder: string; loadedCount: number;
@@ -508,7 +504,7 @@ function emitFolder(context: FlattenContext, parentKey: string, folder: string, 
   }
   for (const entry of entries) {
     const key = fileKey(profileId, entry.path);
-    const expandable = entry.folder || isParquetFile(entry.name);
+    const expandable = entry.folder || entry.view === "table";
     const isExpanded = expandable && context.expanded.has(key);
     context.rows.push({ key, depth, type: "file", profileId, entry, expandable, expanded: isExpanded });
     if (!isExpanded) continue;

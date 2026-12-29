@@ -2,6 +2,7 @@
 // Usage: node dev/mock-server.mjs [--seed] [--shared]   (PORT=7457 default), then open http://127.0.0.1:7457/
 // Starts with ZERO profiles. --seed adds the old test profiles (Local PG, Prod PG, Prod RW, ClickHouse);
 // The seed also has two Redis profiles: "Local Redis" and "Prod Redis" (prod, writable); data and rules are in mock-redis.mjs.
+// --s3 adds one S3 profile, listed last, with invented files (mock-files.mjs).
 // --shared adds one shared (team) profile "Team DB" for the 403/read-only tests.
 // /api/profiles POST/PUT/DELETE/test are in-memory: duplicate names -> 400, test is ok only for host 127.0.0.1
 // (host "127.0.0.2" answers ok with a ClickHouse version warning), PUT/POST bodies are echoed at GET /dev/last-profile-body.
@@ -32,6 +33,7 @@ import { fileURLToPath } from "node:url";
 import { MOCK_TABLES, TABLE_TAB_PATTERN, foreignKeyRequests, foreignKeysFor, tableOrderBy } from "./mock-tables.mjs";
 import { handleDumpRequest, handleFileWrite } from "./mock-dump.mjs";
 import { handleConsoleRequest } from "./mock-consoles.mjs";
+import { handleFilesRequest, s3Profile } from "./mock-files.mjs";
 import { handleRedisRequest } from "./mock-redis.mjs";
 import { rowMatchesWhere } from "./mock-where.mjs";
 import { estimateFor, explorerLog, handleExplorerRequest, indexLog, refreshCounts, resetExplorerState } from "./mock-explorer.mjs";
@@ -51,6 +53,7 @@ const sharedProfile = { id: "pg-team", name: "Team DB", kind: "postgres", host: 
 const profiles = [
   ...(process.argv.includes("--seed") ? seedProfiles : []),
   ...(process.argv.includes("--shared") ? [sharedProfile] : []),
+  ...(process.argv.includes("--s3") ? [s3Profile] : []),
 ];
 const savedPasswords = new Map();
 let clipboardText = "";
@@ -127,6 +130,7 @@ http.createServer(async (request, response) => {
     return sendJson(response, 200, foreignKeysFor(tableOid));
   }
   if (url.pathname === "/dev/foreign-key-requests") return sendJson(response, 200, foreignKeyRequests);
+  if (await handleFilesRequest(request, response, url, profiles, sendJson)) return;
   if (await handleExplorerRequest(request, response, url, body, profiles, sendJson)) return;
   if (/^\/api\/profiles\/[^/]+\/estimate$/.test(url.pathname)) return sendJson(response, 200, estimateFor(body.sql));
   if (url.pathname === "/api/profiles/test" && request.method === "POST") {

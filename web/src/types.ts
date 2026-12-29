@@ -221,6 +221,9 @@ export interface DescribedColumn {
   isPartitionKey?: boolean;
 }
 
+/** How the server says a file opens; the UI keeps no list of file extensions. */
+export type FileView = "table" | "text" | "image";
+
 /** S3: a folder or a file of a listing; `path` is relative to the connection's folder. */
 export interface FileEntry {
   name: string;
@@ -230,6 +233,8 @@ export interface FileEntry {
   modifiedAt?: string;
   /** In cold storage (Glacier): cannot be read until restored in AWS. */
   archived?: boolean;
+  /** Absent for folders and for types the server does not know. */
+  view?: FileView;
 }
 
 export interface FilePage {
@@ -237,7 +242,19 @@ export interface FilePage {
   nextToken?: string;
 }
 
-/** S3: the columns of a Parquet file, or of the Parquet files under a folder. */
+/** S3: one file's content for the preview. Text is capped at the first 1 MB. */
+export interface FileContent {
+  path: string;
+  kind: "text" | "image";
+  text?: string;
+  mime?: string;
+  base64?: string;
+  /** The stored size in bytes (for a compressed file, smaller than its text). */
+  size: number;
+  truncated: boolean;
+}
+
+/** S3: the columns of a table file, or of the table files under a folder. */
 export interface FileDescription {
   path: string;
   columns: DescribedColumn[];

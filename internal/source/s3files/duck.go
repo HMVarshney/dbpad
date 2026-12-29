@@ -2,12 +2,15 @@ package s3files
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"database/sql/driver"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -25,6 +28,116 @@ const duckMemory = "2GB"
 // duckIdle is how long DuckDB stays loaded after its last statement: it keeps the memory it used until it is closed.
 const duckIdle = 2 * time.Minute
 
+// smallTableBytes (smallCompressedBytes when a file is compressed) is the most a CSV or TSV table may weigh to have its
+// columns typed from all of its data, so a late odd value does not fail.
+const (
+	smallTableBytes      = 8 << 20
+	smallCompressedBytes = 1 << 20
+)
+
+// csvOptions: with its defaults read_csv silently drops the header and rows of uneven files (null_padding, quote and
+// escape keep them) and rows that start with "#", which it takes for comments (comment); and null_padding with the
+// parallel reader splits rows on quoted line breaks (parallel=false).
+const csvOptions = `quote='"', escape='"', comment='', null_padding=true, parallel=false`
+
+// csvMacroOptions adds the read size: on a 60 MB CSV over S3 the first 501 rows cost 33.6 MB with the default buffer and
+// 8.4 MB with this one (4 MB reads less but makes whole-file scans about 3x slower than the default).
+const csvMacroOptions = csvOptions + ", buffer_size=8388608, union_by_name=true"
+
+// tableMacros are how text files are read: a replacement scan cannot pass options, only the name of a table function.
+// JSON is always typed from all of its data: from a sample, a key that first appears later is silently left out.
+var tableMacros = []string{
+	"CREATE MACRO dbpad_csv(files) AS TABLE SELECT * FROM read_csv(files, " + csvMacroOptions + ")",
+	"CREATE MACRO dbpad_csv_small(files) AS TABLE SELECT * FROM read_csv(files, " + csvMacroOptions + ", sample_size=-1)",
+	// the delimiter is given: left to guess, DuckDB splits a TSV on the commas inside its cells
+	`CREATE MACRO dbpad_tsv(files) AS TABLE SELECT * FROM read_csv(files, delim='\t', ` + csvMacroOptions + ")",
+	`CREATE MACRO dbpad_tsv_small(files) AS TABLE SELECT * FROM read_csv(files, delim='\t', ` + csvMacroOptions + ", sample_size=-1)",
+	"CREATE MACRO dbpad_json(files) AS TABLE SELECT * FROM read_json(files, union_by_name=true, sample_size=-1)",
+}
+
+func createTableMacros(ctx context.Context, database *sql.DB) error {
+	for _, macro := range tableMacros {
+		if _, err := database.ExecContext(ctx, macro); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// readerName is the table function that reads the files of a name.
+func readerName(found resolved) string {
+	switch found.format {
+	case formatJSON:
+		return "dbpad_json"
+	case formatCSV, formatTSV:
+		name, limit, total := "dbpad_"+string(found.format), int64(smallTableBytes), int64(0)
+		for _, file := range found.files {
+			total += file.Size
+			if kindOf(file.Key).compressed {
+				limit = smallCompressedBytes
+			}
+		}
+		if total <= limit {
+			name += "_small"
+		}
+		return name
+	}
+	return "read_parquet"
+}
+
+// csvError shortens DuckDB's CSV errors, which are a page of settings and suggestions (some of which would hide bad
+// data), to the line, what is wrong with it and what to do. Other errors come back as they are.
+func csvError(err error) error {
+	if err == nil {
+		return nil
+	}
+	message := err.Error()
+	// a file whose layout cannot be worked out: the file and that it failed, without the settings tried
+	if before, _, found := strings.Cut(message, "\nThe search space used was:"); found && strings.Contains(before, "Error when sniffing file") {
+		return errors.New(before)
+	}
+	start := strings.Index(message, "CSV Error on Line: ")
+	if start < 0 {
+		return err
+	}
+	block := message[start:]
+	for _, end := range []string{"\n\n", "\nPossible"} {
+		if cut := strings.Index(block, end); cut >= 0 {
+			block = block[:cut]
+		}
+	}
+	short, rest, _ := strings.Cut(block, "\n")
+	original, reason := "", rest
+	if last := strings.LastIndexByte(rest, '\n'); last >= 0 {
+		original, reason = rest[:last], rest[last+1:]
+	}
+	address := "s3://bucket/path"
+	if _, after, found := strings.Cut(message, "\n  file = "); found {
+		address, _, _ = strings.Cut(after, "\n")
+		address = strings.TrimSpace(address)
+		short += " of " + address
+	}
+	if original = strings.TrimSpace(strings.TrimPrefix(original, "Original Line: ")); original != "" {
+		short += "\nLine: " + firstLine(original)
+	}
+	short += "\n" + reason
+	read := "read_csv(" + quoteLiteral(address) + ", "
+	options := csvOptions
+	if kindOf(address).format == formatTSV {
+		options = `delim='\t', ` + options // as the table reads it: left to guess, DuckDB splits on commas inside cells
+	}
+	switch {
+	case strings.Contains(reason, "Error when converting column"):
+		short += "\nTo see the values as text, query it in a console with `" + read + "all_varchar=true, " + options + ")`."
+	case strings.Contains(reason, "Expected Number of Columns"):
+		short += "\nThat line has more fields than the columns found above it, so the file has to be fixed; to see its raw lines, query it in a console with `" +
+			read + `delim='\x01', quote='', escape='', header=false, columns={'line':'VARCHAR'})` + "`."
+	case strings.Contains(reason, "not utf-8 encoded"):
+		short += "\nIf the file is Latin-1, query it in a console with `" + read + "encoding='latin-1', " + options + ")`."
+	}
+	return errors.New(short)
+}
+
 // duckEngine runs statements in an in-memory DuckDB that reads the bucket through its httpfs extension.
 type duckEngine struct {
 	source *Source
@@ -37,6 +150,157 @@ type duckEngine struct {
 	// running counts statements in flight; unload closes DuckDB once none has run for duckIdle.
 	running int
 	unload  *time.Timer
+
+	// readsMutex guards the two maps below; it is never held while DuckDB runs.
+	readsMutex sync.Mutex
+	// wholeNumbers are the columns of a large CSV or TSV table that its sample says are whole numbers (by tableKey).
+	wholeNumbers map[string][]string
+	// typedFromAll are the large tables whose sample turned out wrong: their types come from all of their data.
+	typedFromAll map[string]bool
+}
+
+// sampleWrong starts the error of a value that its column's sampled type would have rounded; the table's key follows.
+const sampleWrong = "dbpad-sample-wrong "
+
+// tableKey names the exact files of a table: a changed file is another table. It has no spaces or quotes.
+func tableKey(found resolved) string {
+	hash := sha256.New()
+	for _, file := range found.files {
+		fmt.Fprintf(hash, "%s\x00%s\x00%s\x00", found.bucket, file.Key, file.Version)
+	}
+	return hex.EncodeToString(hash.Sum(nil))
+}
+
+// reading is the table function call that reads the files of a name, with its one argument (a list or a text).
+func (engine *duckEngine) reading(ctx context.Context, found resolved) (function string, argument any, err error) {
+	urls := make([]string, len(found.files))
+	for index, file := range found.files {
+		urls[index] = "s3://" + found.bucket + "/" + file.Key
+	}
+	function = readerName(found)
+	if function != "dbpad_csv" && function != "dbpad_tsv" {
+		return function, urls, nil
+	}
+	key := tableKey(found)
+	engine.readsMutex.Lock()
+	fromAll := engine.typedFromAll[key]
+	columns, known := engine.wholeNumbers[key]
+	engine.readsMutex.Unlock()
+	if fromAll {
+		return function + "_small", urls, nil
+	}
+	if !known {
+		if columns, err = engine.sampledWholeNumbers(ctx, function, urls, found.partitions); err != nil {
+			return "", nil, err
+		}
+		engine.readsMutex.Lock()
+		if engine.wholeNumbers == nil {
+			engine.wholeNumbers = map[string][]string{}
+		}
+		engine.wholeNumbers[key] = columns
+		engine.readsMutex.Unlock()
+	}
+	if len(columns) == 0 {
+		return function, urls, nil
+	}
+	return "query", checkedRead(function, urls, columns, key), nil
+}
+
+// sampledWholeNumbers lists the columns DuckDB's sample makes whole numbers; folder columns are not in the files.
+func (engine *duckEngine) sampledWholeNumbers(ctx context.Context, function string, urls, partitions []string) ([]string, error) {
+	engine.mutex.Lock()
+	database := engine.database
+	engine.mutex.Unlock()
+	if database == nil {
+		return nil, errors.New("DuckDB is not running")
+	}
+	rows, err := database.QueryContext(ctx, "SELECT column_name FROM (DESCRIBE SELECT * FROM "+function+"("+listLiteral(urls)+")) WHERE column_type = 'BIGINT'")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	columns := []string{}
+	for rows.Next() {
+		var column string
+		if err := rows.Scan(&column); err != nil {
+			return nil, err
+		}
+		if !slices.Contains(partitions, column) {
+			columns = append(columns, column)
+		}
+	}
+	return columns, rows.Err()
+}
+
+// checkedRead reads whole-number columns as text and converts them itself: DuckDB would silently round a later 1.5 to 2.
+func checkedRead(function string, urls, columns []string, key string) string {
+	types, checks := make([]string, len(columns)), make([]string, len(columns))
+	for index, column := range columns {
+		name := quoteName(column)
+		types[index] = quoteLiteral(column) + ": 'VARCHAR'"
+		checks[index] = fmt.Sprintf(`CASE WHEN trim(%[1]s) = '' THEN NULL WHEN %[1]s IS NULL OR regexp_full_match(%[1]s, '\s*[+-]?[0-9]+\s*') THEN CAST(%[1]s AS BIGINT) ELSE error('%[2]s%[3]s') END AS %[1]s`,
+			name, sampleWrong, key)
+	}
+	options := csvMacroOptions
+	if function == "dbpad_tsv" {
+		options = `delim='\t', ` + options
+	}
+	return "SELECT * REPLACE (" + strings.Join(checks, ", ") + ") FROM read_csv(" + listLiteral(urls) + ", types={" + strings.Join(types, ", ") + "}, " + options + ")"
+}
+
+func listLiteral(texts []string) string {
+	literals := make([]string, len(texts))
+	for index, text := range texts {
+		literals[index] = quoteLiteral(text)
+	}
+	return "[" + strings.Join(literals, ", ") + "]"
+}
+
+// sampleFailed reports whether a statement failed on a value the sample did not foresee; if so, the tables that were
+// sampled are read with types from all of their data from now on, and the statement is worth one more try.
+func (engine *duckEngine) sampleFailed(err error) bool {
+	if err == nil {
+		return false
+	}
+	message := err.Error()
+	engine.readsMutex.Lock()
+	defer engine.readsMutex.Unlock()
+	if engine.typedFromAll == nil {
+		engine.typedFromAll = map[string]bool{}
+	}
+	if _, after, found := strings.Cut(message, sampleWrong); found && len(after) >= sha256.Size*2 {
+		key := after[:sha256.Size*2]
+		again := !engine.typedFromAll[key]
+		engine.typedFromAll[key] = true
+		return again
+	}
+	// DuckDB's own conversion error names a file, not the table: every sampled table is typed anew
+	again := false
+	if strings.Contains(message, "Error when converting column") {
+		for key := range engine.wholeNumbers {
+			again = again || !engine.typedFromAll[key]
+			engine.typedFromAll[key] = true
+		}
+	}
+	return again
+}
+
+// run locates the tables of a statement and runs it, again when a large table's sample turned out wrong. The driver
+// builds the whole result before it hands rows over, so nothing has been shown by then.
+func (engine *duckEngine) run(ctx context.Context, database *sql.DB, statement string, finish func(located string) string) (*sql.Rows, error) {
+	for {
+		located, err := engine.located(ctx, statement)
+		if err != nil {
+			return nil, err
+		}
+		rows, err := database.QueryContext(ctx, finish(located))
+		if err == nil {
+			return rows, nil
+		}
+		if ctx.Err() != nil || !engine.sampleFailed(err) {
+			return nil, csvError(err)
+		}
+	}
 }
 
 // readKeywords start the statements an S3 connection accepts; wrapKeywords those that get the row cap as a LIMIT.
@@ -109,6 +373,9 @@ func (engine *duckEngine) open(ctx context.Context) (*sql.DB, error) {
 				}
 			}
 		}
+		if err == nil {
+			err = createTableMacros(ctx, database)
+		}
 		if err != nil {
 			_ = database.Close()
 			return nil, err
@@ -156,7 +423,7 @@ func certificateFiles() string {
 	return strings.Join(found, ", ")
 }
 
-// replace turns a table name DuckDB does not know into a read of the Parquet files it stands for.
+// replace turns a table name DuckDB does not know into a read of the files it stands for.
 func (engine *duckEngine) replace(tableName string) (string, []any, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
@@ -164,15 +431,16 @@ func (engine *duckEngine) replace(tableName string) (string, []any, error) {
 	if err != nil {
 		return "", nil, err
 	}
-	urls := make([]string, len(found.files))
-	for index, file := range found.files {
-		urls[index] = "s3://" + found.bucket + "/" + file.Key
+	function, argument, err := engine.reading(ctx, found)
+	if err != nil {
+		return "", nil, err
 	}
-	return "read_parquet", []any{urls}, nil
+	return function, []any{argument}, nil
 }
 
 // located rewrites file-like table names into reads of their S3 addresses: DuckDB would look for them on the local disk.
-func (engine *duckEngine) located(ctx context.Context, statement string) string {
+// It fails when a name says it is a table file of this bucket and cannot be read as one.
+func (engine *duckEngine) located(ctx context.Context, statement string) (string, error) {
 	tables := sqlengine.QuotedTables(statement)
 	for index := len(tables) - 1; index >= 0; index-- {
 		table := tables[index]
@@ -181,15 +449,25 @@ func (engine *duckEngine) located(ctx context.Context, statement string) string 
 		}
 		found, err := engine.source.files(ctx, table.Name)
 		if err != nil {
+			if kindOf(table.Name).format != "" {
+				return "", err
+			}
 			continue // not a path of this bucket: DuckDB gets the statement as written
 		}
-		urls := make([]string, len(found.files))
-		for position, file := range found.files {
-			urls[position] = quoteLiteral("s3://" + found.bucket + "/" + file.Key)
+		function, argument, err := engine.reading(ctx, found)
+		if err != nil {
+			return "", csvError(err)
 		}
-		statement = statement[:table.Start] + "read_parquet([" + strings.Join(urls, ", ") + "])" + statement[table.End:]
+		literal := ""
+		switch typed := argument.(type) {
+		case string:
+			literal = quoteLiteral(typed)
+		case []string:
+			literal = listLiteral(typed)
+		}
+		statement = statement[:table.Start] + function + "(" + literal + ")" + statement[table.End:]
 	}
-	return statement
+	return statement, nil
 }
 
 func (engine *duckEngine) close() error {
@@ -214,7 +492,7 @@ func (engine *duckEngine) columns(ctx context.Context, path string) ([]core.Colu
 		return nil, err
 	}
 	defer done()
-	rows, err := database.QueryContext(ctx, engine.located(ctx, "DESCRIBE SELECT * FROM "+quoteName(path)))
+	rows, err := engine.run(ctx, database, "DESCRIBE SELECT * FROM "+quoteName(path), func(located string) string { return located })
 	if err != nil {
 		return nil, err
 	}
@@ -229,7 +507,7 @@ func (engine *duckEngine) columns(ctx context.Context, path string) ([]core.Colu
 		typ = strings.ReplaceAll(typ, "TIMESTAMP WITH TIME ZONE", "TIMESTAMPTZ") // the sidebar is narrow
 		columns = append(columns, core.ColumnDescription{Name: name, Type: typ, Nullable: true, Ordinal: len(columns) + 1})
 	}
-	return columns, rows.Err()
+	return columns, csvError(rows.Err())
 }
 
 // checkReadOnly refuses everything that is not a read: DuckDB itself could write to S3.
@@ -257,15 +535,16 @@ func (engine *duckEngine) query(ctx context.Context, statement string, rowCap in
 		return core.QuerySummary{}, err
 	}
 	defer done()
-	statement = engine.located(ctx, statement)
-	if wrapKeywords[keyword] {
-		// DuckDB's driver builds the whole result before handing rows over, so the row cap has to be in the statement
-		if parts := sqlsplit.Split(statement, sqlsplit.Postgres); len(parts) == 1 {
-			statement = parts[0].Text // without the ";" and whatever comment follows it
+	rows, err := engine.run(ctx, database, statement, func(located string) string {
+		if !wrapKeywords[keyword] {
+			return located
 		}
-		statement = fmt.Sprintf("SELECT * FROM (\n%s\n) LIMIT %d", statement, rowCap+1)
-	}
-	rows, err := database.QueryContext(ctx, statement)
+		// DuckDB's driver builds the whole result before handing rows over, so the row cap has to be in the statement
+		if parts := sqlsplit.Split(located, sqlsplit.Postgres); len(parts) == 1 {
+			located = parts[0].Text // without the ";" and whatever comment follows it
+		}
+		return fmt.Sprintf("SELECT * FROM (\n%s\n) LIMIT %d", located, rowCap+1)
+	})
 	if err != nil {
 		return core.QuerySummary{}, err
 	}
@@ -302,7 +581,7 @@ func (engine *duckEngine) query(ctx context.Context, statement string, rowCap in
 			targets[index] = &cells[index]
 		}
 		if err := rows.Scan(targets...); err != nil {
-			return summary, err
+			return summary, csvError(err)
 		}
 		for index, cell := range cells {
 			cells[index] = duckValue(cell, columns[index].Type)
@@ -316,7 +595,7 @@ func (engine *duckEngine) query(ctx context.Context, statement string, rowCap in
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return summary, err
+		return summary, csvError(err)
 	}
 	return summary, flush()
 }
