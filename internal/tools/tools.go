@@ -11,10 +11,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+
+	"dbpad/internal/childprocess"
 )
 
 // Tool is one found program.
@@ -45,7 +48,7 @@ var programNames = [3]string{"psql", "pg_restore", "pg_dump"}
 // (glob patterns are expanded). DataGrip-era Homebrew installs keep the
 // newest client in the libpq keg, so every location is checked and the
 // highest version wins.
-var defaultDirectories = []string{
+var defaultDirectories = append([]string{
 	"/opt/homebrew/opt/libpq/bin",
 	"/opt/homebrew/opt/postgresql@*/bin",
 	"/opt/homebrew/bin",
@@ -54,6 +57,22 @@ var defaultDirectories = []string{
 	"/usr/local/bin",
 	"/Applications/Postgres.app/Contents/Versions/*/bin",
 	"/Library/PostgreSQL/*/bin",
+}, windowsDirectories()...)
+
+// windowsDirectories are where the PostgreSQL installer for Windows puts the programs.
+func windowsDirectories() []string {
+	if runtime.GOOS != "windows" {
+		return nil
+	}
+	return []string{filepath.Join(os.Getenv("ProgramFiles"), "PostgreSQL", "*", "bin")}
+}
+
+// installHint says how to get the client tools of a major version on this system.
+func installHint(major string) string {
+	if runtime.GOOS == "windows" {
+		return "from postgresql.org/download/windows"
+	}
+	return "e.g. `brew install postgresql@" + major + "`"
 }
 
 // Candidate is one folder holding client programs, for the settings UI.
@@ -109,7 +128,9 @@ func readTool(ctx context.Context, path string) (*Tool, bool) {
 	}
 	versionCtx, cancelVersion := context.WithTimeout(ctx, 5*time.Second)
 	defer cancelVersion()
-	output, err := exec.CommandContext(versionCtx, path, "--version").Output()
+	command := exec.CommandContext(versionCtx, path, "--version")
+	childprocess.Prepare(command)
+	output, err := command.Output()
 	if err != nil {
 		return nil, false
 	}
@@ -152,14 +173,14 @@ func candidateDirectories() []string {
 // otherwise the highest version over all candidate folders.
 func Find(ctx context.Context, program string, configuredDirectory string) *Tool {
 	if configuredDirectory != "" {
-		if tool, found := readTool(ctx, filepath.Join(configuredDirectory, program)); found {
+		if tool, found := readTool(ctx, filepath.Join(configuredDirectory, childprocess.Executable(program))); found {
 			return tool
 		}
 		return nil
 	}
 	var best *Tool
 	for _, directory := range candidateDirectories() {
-		if tool, found := readTool(ctx, filepath.Join(directory, program)); found && (best == nil || tool.order > best.order) {
+		if tool, found := readTool(ctx, filepath.Join(directory, childprocess.Executable(program))); found && (best == nil || tool.order > best.order) {
 			best = tool
 		}
 	}
@@ -182,7 +203,7 @@ func Discover(ctx context.Context, configuredDirectory string) Set {
 		entry.directory = directory
 		any := false
 		for index, programName := range programNames {
-			if tool, ok := readTool(ctx, filepath.Join(directory, programName)); ok {
+			if tool, ok := readTool(ctx, filepath.Join(directory, childprocess.Executable(programName))); ok {
 				entry.tools[index] = tool
 				any = true
 			}
@@ -247,7 +268,7 @@ func Discover(ctx context.Context, configuredDirectory string) Set {
 
 // MissingMessage explains how to get a missing program.
 func MissingMessage(program string) string {
-	return program + " was not found. Install the Postgres client tools (e.g. `brew install postgresql@17`) or set the binaries folder in Settings."
+	return program + " was not found. Install the Postgres client tools (" + installHint("17") + ") or set the binaries folder in Settings."
 }
 
 // CheckDumpVersion refuses an export when pg_dump is older than the server.
@@ -256,6 +277,6 @@ func CheckDumpVersion(pgDump Tool, serverVersionNumber int) error {
 		return nil
 	}
 	serverMajor, _ := ServerMajor(serverVersionNumber)
-	return fmt.Errorf("pg_dump %s can't dump a Postgres %s server. Install Postgres %s client tools (e.g. `brew install postgresql@%s`) or set the binaries folder in Settings.",
-		pgDump.Major, serverMajor, serverMajor, serverMajor)
+	return fmt.Errorf("pg_dump %s can't dump a Postgres %s server. Install Postgres %s client tools (%s) or set the binaries folder in Settings.",
+		pgDump.Major, serverMajor, serverMajor, installHint(serverMajor))
 }

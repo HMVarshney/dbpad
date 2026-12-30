@@ -6,7 +6,7 @@ import (
 	"dbpad/internal/server"
 )
 
-// nativeDialogs are the macOS open/save panels (server.FileDialogs). The app
+// nativeDialogs are the system's open/save panels (server.FileDialogs). The app
 // is set after application.New, because the handler is built first. These
 // can only be tried in the real window.
 type nativeDialogs struct{ app *application.App }

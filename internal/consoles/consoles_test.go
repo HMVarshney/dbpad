@@ -316,3 +316,16 @@ func TestListIsNewestFirst(t *testing.T) {
 		t.Fatalf("order = %+v", listed)
 	}
 }
+
+func TestWindowsNameProblem(t *testing.T) {
+	for _, name := range []string{"orders: today", "what?", "con", "NUL.txt", "ends."} {
+		if windowsNameProblem(name) == "" {
+			t.Errorf("%q should be refused on Windows", name)
+		}
+	}
+	for _, name := range []string{"orders", "console 1", "v1.2 checks", "contacts"} {
+		if problem := windowsNameProblem(name); problem != "" {
+			t.Errorf("%q: %s", name, problem)
+		}
+	}
+}

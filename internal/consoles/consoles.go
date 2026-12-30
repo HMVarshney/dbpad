@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -117,6 +119,22 @@ func NewStore(dataDirectory string) (*Store, error) {
 
 // ---------- names ----------
 
+var windowsReservedNames = regexp.MustCompile(`(?i)^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)`)
+
+// windowsNameProblem says why Windows cannot name a file like this ("" = it can). A ":" would even hide the text in a
+// side stream of another file.
+func windowsNameProblem(name string) string {
+	switch {
+	case strings.ContainsAny(name, `<>:"|?*`):
+		return `name must not contain < > : " | ? or *`
+	case strings.HasSuffix(name, "."):
+		return "name must not end with a dot"
+	case windowsReservedNames.MatchString(name):
+		return "Windows reserves this name"
+	}
+	return ""
+}
+
 // ValidateName checks a console name (without the .sql extension).
 func ValidateName(name string) error {
 	if strings.TrimSpace(name) == "" {
@@ -133,6 +151,9 @@ func ValidateName(name string) error {
 	}
 	if strings.ContainsAny(name, `/\`) {
 		return &NameError{"name must not contain / or \\"}
+	}
+	if problem := windowsNameProblem(name); runtime.GOOS == "windows" && problem != "" {
+		return &NameError{problem}
 	}
 	if strings.Contains(name, "..") {
 		return &NameError{"name must not contain .."}

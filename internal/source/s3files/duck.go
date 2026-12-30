@@ -153,13 +153,19 @@ type duckEngine struct {
 
 	// readsMutex guards the two maps below; it is never held while DuckDB runs.
 	readsMutex sync.Mutex
-	// wholeNumbers are the columns of a large CSV or TSV table that its sample says are whole numbers (by tableKey).
-	wholeNumbers map[string][]string
+	// checkedColumns are the columns of a large CSV or TSV table whose later values DuckDB could cut short (by tableKey).
+	checkedColumns map[string][]sampledColumn
 	// typedFromAll are the large tables whose sample turned out wrong: their types come from all of their data.
 	typedFromAll map[string]bool
 }
 
-// sampleWrong starts the error of a value that its column's sampled type would have rounded; the table's key follows.
+// sampledColumn is a column of a large table and the type its first rows gave it: BIGINT or DATE.
+type sampledColumn struct{ name, typ string }
+
+// wholeValues are the texts that a type holds without loss.
+var wholeValues = map[string]string{"BIGINT": `\s*[+-]?[0-9]+\s*`, "DATE": `\s*[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}\s*`}
+
+// sampleWrong starts the error of a value that its column's sampled type would have cut short; the table's key follows.
 const sampleWrong = "dbpad-sample-wrong "
 
 // tableKey names the exact files of a table: a changed file is another table. It has no spaces or quotes.
@@ -184,20 +190,20 @@ func (engine *duckEngine) reading(ctx context.Context, found resolved) (function
 	key := tableKey(found)
 	engine.readsMutex.Lock()
 	fromAll := engine.typedFromAll[key]
-	columns, known := engine.wholeNumbers[key]
+	columns, known := engine.checkedColumns[key]
 	engine.readsMutex.Unlock()
 	if fromAll {
 		return function + "_small", urls, nil
 	}
 	if !known {
-		if columns, err = engine.sampledWholeNumbers(ctx, function, urls, found.partitions); err != nil {
+		if columns, err = engine.columnsToCheck(ctx, function, urls, found.partitions); err != nil {
 			return "", nil, err
 		}
 		engine.readsMutex.Lock()
-		if engine.wholeNumbers == nil {
-			engine.wholeNumbers = map[string][]string{}
+		if engine.checkedColumns == nil {
+			engine.checkedColumns = map[string][]sampledColumn{}
 		}
-		engine.wholeNumbers[key] = columns
+		engine.checkedColumns[key] = columns
 		engine.readsMutex.Unlock()
 	}
 	if len(columns) == 0 {
@@ -206,46 +212,73 @@ func (engine *duckEngine) reading(ctx context.Context, found resolved) (function
 	return "query", checkedRead(function, urls, columns, key), nil
 }
 
-// sampledWholeNumbers lists the columns DuckDB's sample makes whole numbers; folder columns are not in the files.
-func (engine *duckEngine) sampledWholeNumbers(ctx context.Context, function string, urls, partitions []string) ([]string, error) {
+// columnsToCheck lists the whole-number and date columns of DuckDB's sample; folder columns are not in the files.
+func (engine *duckEngine) columnsToCheck(ctx context.Context, function string, urls, partitions []string) ([]sampledColumn, error) {
 	engine.mutex.Lock()
 	database := engine.database
 	engine.mutex.Unlock()
 	if database == nil {
 		return nil, errors.New("DuckDB is not running")
 	}
-	rows, err := database.QueryContext(ctx, "SELECT column_name FROM (DESCRIBE SELECT * FROM "+function+"("+listLiteral(urls)+")) WHERE column_type = 'BIGINT'")
+	rows, err := database.QueryContext(ctx, "SELECT column_name, column_type FROM (DESCRIBE SELECT * FROM "+function+"("+listLiteral(urls)+")) WHERE column_type IN ('BIGINT', 'DATE')")
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	columns := []string{}
+	columns, dates := []sampledColumn{}, []sampledColumn{}
 	for rows.Next() {
-		var column string
-		if err := rows.Scan(&column); err != nil {
+		var column sampledColumn
+		if err := rows.Scan(&column.name, &column.typ); err != nil {
 			return nil, err
 		}
-		if !slices.Contains(partitions, column) {
+		switch {
+		case slices.Contains(partitions, column.name):
+		case column.typ == "DATE":
+			dates = append(dates, column)
+		default:
 			columns = append(columns, column)
 		}
 	}
-	return columns, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	// DuckDB refuses a late time in dates written another way (25/01/2026) itself, and only it knows how to read those
+	for _, date := range dates {
+		var otherStyle bool
+		statement := fmt.Sprintf("SELECT coalesce(bool_or(NOT regexp_full_match(%[1]s, '%[2]s')), false) FROM (SELECT %[1]s FROM %[3]s WHERE trim(%[1]s) <> '' LIMIT 100)",
+			quoteName(date.name), wholeValues[date.typ], readAsText(function, urls, []sampledColumn{date}))
+		if err := database.QueryRowContext(ctx, statement).Scan(&otherStyle); err != nil {
+			return nil, err
+		}
+		if !otherStyle {
+			columns = append(columns, date)
+		}
+	}
+	return columns, nil
 }
 
-// checkedRead reads whole-number columns as text and converts them itself: DuckDB would silently round a later 1.5 to 2.
-func checkedRead(function string, urls, columns []string, key string) string {
-	types, checks := make([]string, len(columns)), make([]string, len(columns))
+// readAsText reads the files with the given columns left as text.
+func readAsText(function string, urls []string, columns []sampledColumn) string {
+	types := make([]string, len(columns))
 	for index, column := range columns {
-		name := quoteName(column)
-		types[index] = quoteLiteral(column) + ": 'VARCHAR'"
-		checks[index] = fmt.Sprintf(`CASE WHEN trim(%[1]s) = '' THEN NULL WHEN %[1]s IS NULL OR regexp_full_match(%[1]s, '\s*[+-]?[0-9]+\s*') THEN CAST(%[1]s AS BIGINT) ELSE error('%[2]s%[3]s') END AS %[1]s`,
-			name, sampleWrong, key)
+		types[index] = quoteLiteral(column.name) + ": 'VARCHAR'"
 	}
 	options := csvMacroOptions
 	if function == "dbpad_tsv" {
 		options = `delim='\t', ` + options
 	}
-	return "SELECT * REPLACE (" + strings.Join(checks, ", ") + ") FROM read_csv(" + listLiteral(urls) + ", types={" + strings.Join(types, ", ") + "}, " + options + ")"
+	return "read_csv(" + listLiteral(urls) + ", types={" + strings.Join(types, ", ") + "}, " + options + ")"
+}
+
+// checkedRead reads the columns as text and converts them itself: DuckDB would silently round a later 1.5 to 2, and cut
+// the time off a later 2026-01-02 10:30.
+func checkedRead(function string, urls []string, columns []sampledColumn, key string) string {
+	checks := make([]string, len(columns))
+	for index, column := range columns {
+		checks[index] = fmt.Sprintf("CASE WHEN trim(%[1]s) = '' THEN NULL WHEN %[1]s IS NULL OR regexp_full_match(%[1]s, '%[2]s') THEN CAST(%[1]s AS %[3]s) ELSE error('%[4]s%[5]s') END AS %[1]s",
+			quoteName(column.name), wholeValues[column.typ], column.typ, sampleWrong, key)
+	}
+	return "SELECT * REPLACE (" + strings.Join(checks, ", ") + ") FROM " + readAsText(function, urls, columns)
 }
 
 func listLiteral(texts []string) string {
@@ -277,7 +310,7 @@ func (engine *duckEngine) sampleFailed(err error) bool {
 	// DuckDB's own conversion error names a file, not the table: every sampled table is typed anew
 	again := false
 	if strings.Contains(message, "Error when converting column") {
-		for key := range engine.wholeNumbers {
+		for key := range engine.checkedColumns {
 			again = again || !engine.typedFromAll[key]
 			engine.typedFromAll[key] = true
 		}

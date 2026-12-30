@@ -4,6 +4,7 @@ import { toolsDialog } from "../state/dumpDialogs";
 import type { ToolsResult } from "../types";
 import { INPUT_CLASS, PRIMARY_BUTTON_CLASS } from "./formControls";
 import { Modal } from "./Modal";
+import { postgresToolsExample, postgresToolsPlaces, thisComputer } from "../platform";
 
 const PROGRAMS: { key: "psql" | "pgRestore" | "pgDump"; label: string }[] = [
   { key: "psql", label: "psql" }, { key: "pgRestore", label: "pg_restore" }, { key: "pgDump", label: "pg_dump" },
@@ -38,7 +39,7 @@ export function ToolsDialog() {
       <div class="flex flex-col gap-3" data-testid="tools-dialog">
         <p class="m-0 text-fg-muted">
           dbpad runs the real psql, pg_restore and pg_dump programs. Without a folder set here it picks the newest version it finds
-          (Homebrew libpq, postgresql@N, Postgres.app, PATH).
+          ({postgresToolsPlaces}).
         </p>
         <div class="flex flex-col gap-1">
           {PROGRAMS.map((program) => {
@@ -56,7 +57,7 @@ export function ToolsDialog() {
           <span class="text-fg-muted">Binaries folder (optional)</span>
           <div class="flex gap-2">
             <input
-              class={INPUT_CLASS} data-testid="tools-bin-dir" value={binDir} placeholder="/opt/homebrew/opt/libpq/bin" spellcheck={false}
+              class={INPUT_CLASS} data-testid="tools-bin-dir" value={binDir} placeholder={postgresToolsExample} spellcheck={false}
               onInput={(inputEvent) => setBinDir(inputEvent.currentTarget.value)}
             />
             <button
@@ -70,7 +71,7 @@ export function ToolsDialog() {
         </div>
         {(tools?.candidates?.length ?? 0) > 0 && (
           <div class="flex flex-col gap-1">
-            <span class="text-fg-muted">Found on this Mac</span>
+            <span class="text-fg-muted">Found on {thisComputer}</span>
             {tools?.candidates?.map((candidate) => (
               <button
                 key={candidate.directory} class="btn !justify-between !bg-bg-1 text-left" disabled={busy} data-testid="tools-candidate"

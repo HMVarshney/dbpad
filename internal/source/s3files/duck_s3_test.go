@@ -101,16 +101,23 @@ func TestDuckDBOverS3FirstPageOfALargeJSON(t *testing.T) {
 // A large CSV is typed from its first rows; a later value that does not fit must neither be rounded nor fail.
 func TestDuckDBOverS3LateValuesInALargeCSV(t *testing.T) {
 	filler := strings.Repeat("7,3,some text that makes the file large enough to be sampled\n", smallTableBytes/60+20000)
+	dated := func(day string) string { return strings.ReplaceAll(filler, "7,3,", "7,"+day+",") }
 	files := map[string]string{
 		"late/fraction.csv":           "id,price,note\n" + filler + "8,1.5,late\n",
 		"late/text.csv":               "id,price,note\n" + filler + "8,n/a,late\n",
 		"late/year=2026/fraction.csv": "id,price,note\n" + filler + "8,2.5,late\n",
+		"late/time.csv":               "id,day,note\n" + dated("2026-01-01") + "8,2026-01-02 10:30:00,late\n",
+		"late/slash.csv":              "id,day,note\n" + dated("25/01/2026") + "8,26/01/2026 10:30:00,late\n",
+		"days.csv":                    "id,day,note\n" + dated("25/01/2026") + "8,26/01/2026,late\n",
 		"plain.csv":                   "id,price,note\n" + filler + "8,12,late\n",
 	}
 	source, _ := openOffline(t, "", files)
 	startDuckDB(t, source)
 	for statement, want := range map[string]string{
 		`select price from "late/fraction.csv" where note = 'late'`:                 "[[1.5]]",
+		`select day from "late/time.csv" where note = 'late'`:                       "[[2026-01-02 10:30:00]]",
+		`select day from "late/slash.csv" where note = 'late'`:                      "[[26/01/2026 10:30:00]]",
+		`select day, typeof(day) from "days.csv" where id = 8`:                      "[[2026-01-26 DATE]]",
 		`select id, price from "late/text.csv" where note = 'late'`:                 "[[8 n/a]]",
 		`select price, year from "late/year=2026/fraction.csv" where id = 8`:        "[[2.5 2026]]",
 		`select id, price, typeof(price) from "plain.csv" order by id desc limit 1`: "[[8 12 BIGINT]]",

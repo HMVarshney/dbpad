@@ -1,4 +1,4 @@
-// Writes THIRD_PARTY_NOTICES.txt: the licence texts of everything that ends up inside dbpad.app (Go modules linked
+// Writes THIRD_PARTY_NOTICES.txt: the licence texts of everything that ends up inside dbpad.app and dbpad.exe (Go modules linked
 // into the binary, the Go runtime, and the npm packages and fonts in the UI bundle). Run it after changing dependencies.
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
@@ -17,10 +17,10 @@ function licenceTexts(packageName, packageDirectory) {
 
 function goModules() {
   const modules = new Map();
-  for (const architecture of ["arm64", "amd64"]) {
+  for (const [system, architecture] of [["darwin", "arm64"], ["darwin", "amd64"], ["windows", "amd64"]]) {
     const listing = execFileSync("go", ["list", "-deps", "-f",
       "{{with .Module}}{{if not .Main}}{{.Path}}\t{{.Version}}\t{{.Dir}}{{end}}{{end}}", "./cmd/dbpad"],
-    { cwd: repoRoot, encoding: "utf8", env: { ...process.env, GOOS: "darwin", GOARCH: architecture, CGO_ENABLED: "1" } });
+    { cwd: repoRoot, encoding: "utf8", env: { ...process.env, GOOS: system, GOARCH: architecture, CGO_ENABLED: "1" } });
     for (const line of listing.split("\n").filter(Boolean)) {
       const [path, version, directory] = line.split("\t");
       modules.set(path, { name: `${path} ${version}`, texts: licenceTexts(path, directory) });

@@ -121,39 +121,44 @@ function parseStreamEvent(line: string): StreamEvent | null {
   return null;
 }
 
+/** Set where the web view cannot stream (Windows): the response is one round, this names the stream to continue. */
+const ROUND_HEADER = "X-Dbpad-Continue";
+
+/** Calls `onLine` for each line of a streamed response as it arrives. Throws ApiError for non-2xx responses. */
+async function streamLines(path: string, requestOptions: RequestInit, onLine: (line: string) => void): Promise<void> {
+  const textDecoder = new TextDecoder();
+  let pendingText = "";
+  const takeLines = (text: string) => {
+    const lines = (pendingText + text).split("\n");
+    pendingText = lines.pop() ?? "";
+    for (const line of lines) if (line.trim()) onLine(line);
+  };
+  let httpResponse = await fetch(path, requestOptions);
+  for (;;) {
+    if (!httpResponse.ok) throw await errorFromResponse(httpResponse);
+    const nextStream = httpResponse.headers.get(ROUND_HEADER);
+    const streamReader = httpResponse.body?.getReader();
+    if (!streamReader && !nextStream) throw new ApiError("Response has no body", httpResponse.status);
+    while (streamReader) {
+      const { done, value } = await streamReader.read();
+      if (done) break;
+      takeLines(textDecoder.decode(value, { stream: true }));
+    }
+    if (!nextStream) break;
+    httpResponse = await fetch(`api/streams/${encodeURIComponent(nextStream)}`, { signal: requestOptions.signal });
+  }
+  takeLines(`${textDecoder.decode()}\n`);
+}
+
 /**
  * POSTs a run request and invokes `onEvent` for each NDJSON line as it arrives.
  * Throws ApiError for non-2xx responses (e.g. 409 when the tab already has a running statement).
  */
 export async function streamQuery(runRequest: RunRequest, onEvent: (streamEvent: StreamEvent) => void): Promise<void> {
-  const httpResponse = await fetch("api/query", {
-    method: "POST",
-    headers: JSON_HEADERS,
-    body: JSON.stringify(runRequest),
-  });
-  if (!httpResponse.ok) throw await errorFromResponse(httpResponse);
-  if (!httpResponse.body) throw new ApiError("Response has no body", httpResponse.status);
-
-  const streamReader = httpResponse.body.getReader();
-  const textDecoder = new TextDecoder();
-  let pendingText = "";
-  const flushLine = (line: string) => {
-    if (!line.trim()) return;
+  await streamLines("api/query", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(runRequest) }, (line) => {
     const streamEvent = parseStreamEvent(line);
     if (streamEvent) onEvent(streamEvent);
-  };
-  for (;;) {
-    const { done, value } = await streamReader.read();
-    if (done) break;
-    pendingText += textDecoder.decode(value, { stream: true });
-    let newlineIndex = pendingText.indexOf("\n");
-    while (newlineIndex >= 0) {
-      flushLine(pendingText.slice(0, newlineIndex));
-      pendingText = pendingText.slice(newlineIndex + 1);
-      newlineIndex = pendingText.indexOf("\n");
-    }
-  }
-  flushLine(pendingText + textDecoder.decode());
+  });
 }
 
 // ---------- object explorer ----------
@@ -322,30 +327,11 @@ export function writeFile(path: string, chunks: readonly string[]): Promise<{ pa
 }
 
 /** Streams a job's NDJSON events (a snapshot first, then updates) until the job is done or the signal aborts. */
-export async function streamJobEvents(jobId: string, onEvent: (jobEvent: JobEvent) => void, abortSignal?: AbortSignal): Promise<void> {
-  const httpResponse = await fetch(`api/jobs/${encodeURIComponent(jobId)}/events`, { signal: abortSignal });
-  if (!httpResponse.ok) throw await errorFromResponse(httpResponse);
-  if (!httpResponse.body) throw new ApiError("Response has no body", httpResponse.status);
-  const streamReader = httpResponse.body.getReader();
-  const textDecoder = new TextDecoder();
-  let pendingText = "";
-  const flushLine = (line: string) => {
-    if (!line.trim()) return;
+export function streamJobEvents(jobId: string, onEvent: (jobEvent: JobEvent) => void, abortSignal?: AbortSignal): Promise<void> {
+  return streamLines(`api/jobs/${encodeURIComponent(jobId)}/events`, { signal: abortSignal }, (line) => {
     const parsedLine = JSON.parse(line) as JobEvent;
     if (parsedLine.type === "progress" || parsedLine.type === "log" || parsedLine.type === "done") onEvent(parsedLine);
-  };
-  for (;;) {
-    const { done, value } = await streamReader.read();
-    if (done) break;
-    pendingText += textDecoder.decode(value, { stream: true });
-    let newlineIndex = pendingText.indexOf("\n");
-    while (newlineIndex >= 0) {
-      flushLine(pendingText.slice(0, newlineIndex));
-      pendingText = pendingText.slice(newlineIndex + 1);
-      newlineIndex = pendingText.indexOf("\n");
-    }
-  }
-  flushLine(pendingText + textDecoder.decode());
+  });
 }
 
 // ---------- saved consoles ----------

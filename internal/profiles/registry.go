@@ -120,7 +120,7 @@ func (input Input) ToProfile(profileID string, origin string) core.Profile {
 }
 
 // personalFileHeader is written at the top of the personal file on every save.
-const personalFileHeader = "# Managed by dbpad; passwords are stored in the macOS Keychain.\n"
+const personalFileHeader = "# Managed by dbpad; passwords are stored in the system's keychain.\n"
 
 // Registry holds the loaded profiles. The shared file is read-only; changes
 // go to the personal file, which is rewritten atomically.

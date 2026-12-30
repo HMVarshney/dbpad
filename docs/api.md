@@ -433,7 +433,8 @@ missing path.
   session** (temp tables and an open transaction are visible; the tab is busy meanwhile, 409 if it already runs something)
   and streams rows to the file. 422 unless the statement is a read (SELECT / WITH … SELECT / VALUES / TABLE, ClickHouse also
   SHOW / DESCRIBE / EXISTS; no `INTO`, no data-changing CTE). The job ID is the query ID, so `POST /api/query/cancel` also works.
-- `GET /api/jobs/{id}/events` — NDJSON, ends after `done`; the first lines are a snapshot, so a late subscriber catches up:
+- `GET /api/jobs/{id}/events` — NDJSON, ends after `done`; the first lines are a snapshot, so a late subscriber catches up. On
+  Windows it comes in rounds, like `/api/query` (see "Streams in rounds"):
   `{type:"progress", bytesDone, bytesTotal, rowsDone}` (`bytesTotal` 0 = unknown), `{type:"log", lines[], errorLines}`
   (stderr lines; the server keeps the last 500, `errorLines` counts `ERROR:`/`FATAL:`/`pg_*: error:` lines),
   `{type:"done", exitCode, durationMs, errors, cancelled, rolledBack, message}`. Updates are coalesced to ~100 ms.
@@ -449,6 +450,14 @@ for "Loaded rows" exports (serialized in the browser by `web/src/components/expo
 CRLF, header row), TSV (`\t`/`\n` escaped), JSON (array of objects), JSON Lines, SQL INSERT (Postgres `"x"`/`''`, ClickHouse
 `` `x` ``/`\'`; table = the table tab's table or `exported`; containers are quoted JSON text), Markdown. NULL: empty (or `\N`
 with `nullAsBackslashN`) for CSV/TSV, `null` in JSON, `NULL` in SQL/Markdown; big integers arrive as strings.
+
+## Streams in rounds
+
+The Windows web view gets a response only once it is complete. There, `/api/query` and `/api/jobs/{id}/events` answer
+with what is ready and the header `X-Dbpad-Continue: <streamId>`; `GET /api/streams/{streamId}` gives the next part, again
+with the header unless it was the last. A round ends after a second without news; `202` means nothing has been decided yet, and the
+real status comes with a later round. Joined together the bodies are the normal stream (a line may span rounds). Work whose next
+round is not asked for within 2 minutes is stopped.
 
 ## S3 files
 
@@ -490,8 +499,8 @@ one format: of a folder or a pattern the first present of Parquet, CSV, TSV, JSO
 CSV, TSV and JSON tables span at most 1000 files. The experimental engine reads Parquet only.
 
 - CSV and TSV over 8 MiB (1 MiB when compressed) take their column types from the first rows. When a later value turns out
-  not to fit (a fraction or a text in a whole-number column), the statement runs again with types taken from all of the
-  data. A time after the date in a column that began as plain dates is still cut off. Smaller tables are typed from all of
+  not to fit (a fraction in a whole-number column, a time in a date column), the statement runs again with types taken from
+  all of the data. Smaller tables are typed from all of
   their data.
 - JSON is always typed from all of its data, so showing its first rows reads all of it.
 

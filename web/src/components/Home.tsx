@@ -1,5 +1,5 @@
 import { Lock, Plus } from "lucide-preact";
-import { modifierLabel, shiftLabel } from "../platform";
+import { modifierLabel, passwordStoreName, shiftLabel } from "../platform";
 import { openConnectionTab } from "../state/explorer";
 import { openNewConnectionForm } from "../state/profiles";
 import { profiles } from "../state/store";
@@ -25,7 +25,7 @@ export function Home() {
           <div class="min-w-0 flex-1">
             <h1 class="m-0 text-[26px] font-semibold leading-tight tracking-tight">{isEmpty ? "Add your first connection" : "Where to?"}</h1>
             <p class="m-0 mt-1 text-[14px] text-fg-muted">
-              {isEmpty ? "Postgres, ClickHouse and Redis. Passwords stay in your Keychain." : "Pick a connection to open a console."}
+              {isEmpty ? `Postgres, ClickHouse and Redis. Passwords stay in your ${passwordStoreName}.` : "Pick a connection to open a console."}
             </p>
           </div>
           <button class="btn-primary" onClick={openNewConnectionForm}><Plus size={14} /> New connection</button>

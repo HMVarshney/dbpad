@@ -4,6 +4,7 @@ import { profiles } from "../state/store";
 import { fetchProfiles } from "../api";
 import type { Profile } from "../types";
 import { Modal } from "./Modal";
+import { passwordStoreName } from "../platform";
 
 export function PasswordDialog({ profile, onClose }: { profile: Profile; onClose: () => void }) {
   const [passwordText, setPasswordText] = useState("");
@@ -26,7 +27,7 @@ export function PasswordDialog({ profile, onClose }: { profile: Profile; onClose
   return (
     <Modal title={`Password for ${profile.name}`} onClose={onClose}>
       <form onSubmit={(submitEvent) => { submitEvent.preventDefault(); void save(); }}>
-        <p class="mb-2 text-fg-muted">Stored in the macOS Keychain. {profile.user}@{profile.host}:{profile.port}</p>
+        <p class="mb-2 text-fg-muted">Stored in your {passwordStoreName}. {profile.user}@{profile.host}:{profile.port}</p>
         <input autoCapitalize="off" autoCorrect="off" spellcheck={false}
           type="password"
           autoFocus

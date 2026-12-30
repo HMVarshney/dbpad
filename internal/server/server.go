@@ -86,6 +86,8 @@ type Config struct {
 	KeyValues KeyValueProvider
 	// Files serves the S3 endpoints (the *core.Manager); nil = they answer 422.
 	Files FileProvider
+	// BufferedResponses: the web view gets a response only once it is complete (Windows), so streams go out in rounds (rounds.go).
+	BufferedResponses bool
 	// Consoles stores query consoles as .sql files; nil = the console endpoints answer 503.
 	Consoles *consoles.Store
 }
@@ -95,11 +97,13 @@ type server struct {
 	jobs   *jobs.Registry
 	// foreignKeys caches /foreign-keys answers until the explorer refreshes.
 	foreignKeys foreignKeyCache
+	// rounds is used with BufferedResponses only.
+	rounds roundStreams
 }
 
 // New returns the handler for the API and the static UI.
 func New(config Config) http.Handler {
-	apiServer := &server{config: config, jobs: config.Jobs}
+	apiServer := &server{config: config, jobs: config.Jobs, rounds: roundStreams{byID: map[string]*roundStream{}}}
 	if apiServer.jobs == nil {
 		apiServer.jobs = jobs.NewRegistry()
 	}
@@ -114,7 +118,7 @@ func New(config Config) http.Handler {
 	mux.HandleFunc("POST /api/jobs/restore", apiServer.handleRestore)
 	mux.HandleFunc("POST /api/jobs/export", apiServer.handleExport)
 	mux.HandleFunc("POST /api/jobs/export-data", apiServer.handleExportData)
-	mux.HandleFunc("GET /api/jobs/{id}/events", apiServer.handleJobEvents)
+	mux.HandleFunc("GET /api/jobs/{id}/events", apiServer.streamed(apiServer.handleJobEvents))
 	mux.HandleFunc("POST /api/jobs/{id}/cancel", apiServer.handleJobCancel)
 	mux.HandleFunc("POST /api/files/write", apiServer.handleFileWrite)
 	mux.HandleFunc("GET /api/profiles", apiServer.handleListProfiles)
@@ -126,7 +130,8 @@ func New(config Config) http.Handler {
 	mux.HandleFunc("GET /api/profiles/{id}/password", apiServer.handleGetPassword)
 	mux.HandleFunc("POST /api/clipboard", apiServer.handleSetClipboard)
 	mux.HandleFunc("POST /api/statements", apiServer.handleStatements)
-	mux.HandleFunc("POST /api/query", apiServer.handleQuery)
+	mux.HandleFunc("POST /api/query", apiServer.streamed(apiServer.handleQuery))
+	mux.HandleFunc("GET /api/streams/{streamId}", apiServer.handleNextRound)
 	mux.HandleFunc("POST /api/query/cancel", apiServer.handleCancel)
 	mux.HandleFunc("POST /api/session/close", apiServer.handleSessionClose)
 	mux.HandleFunc("POST /api/edit/describe", apiServer.handleEditDescribe)
@@ -166,6 +171,14 @@ func New(config Config) http.Handler {
 	return apiServer.guard(mux)
 }
 
+// recoverPanic is deferred around handlers: it logs a panic and answers with an error.
+func recoverPanic(w http.ResponseWriter, r *http.Request) {
+	if panicValue := recover(); panicValue != nil {
+		log.Printf("dbpad: panic in %s %s: %v\n%s", r.Method, r.URL.Path, panicValue, debug.Stack())
+		writeError(w, http.StatusInternalServerError, fmt.Sprintf("dbpad hit an internal error (details in dbpad.log): %v", panicValue))
+	}
+}
+
 // guard sets the response headers and bounds the request body.
 func (apiServer *server) guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -178,12 +191,7 @@ func (apiServer *server) guard(next http.Handler) http.Handler {
 			r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodyBytes)
 		}
 		// Wails calls this handler in a plain goroutine: without the recover a panic would end the whole app
-		defer func() {
-			if panicValue := recover(); panicValue != nil {
-				log.Printf("dbpad: panic in %s %s: %v\n%s", r.Method, r.URL.Path, panicValue, debug.Stack())
-				writeError(w, http.StatusInternalServerError, fmt.Sprintf("dbpad hit an internal error (details in dbpad.log): %v", panicValue))
-			}
-		}()
+		defer recoverPanic(w, r)
 		next.ServeHTTP(w, r)
 	})
 }

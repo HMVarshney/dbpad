@@ -10,6 +10,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"runtime/debug"
 	"time"
 
@@ -31,7 +32,7 @@ import (
 )
 
 const exampleProfiles = `# dbpad personal profiles. Managed by dbpad: add connections in the app (New connection).
-# Passwords are never stored here; they live in the macOS Keychain. Prod profiles default to read_only: true.
+# Passwords are never stored here; they live in the system's keychain. Prod profiles default to read_only: true.
 profiles:
   # - id: local-postgres
   #   name: Local Postgres
@@ -61,11 +62,11 @@ func main() {
 }
 
 func run() error {
-	homeDirectory, err := os.UserHomeDir()
+	configDirectory, err := os.UserConfigDir() // ~/Library/Application Support, or %AppData% on Windows
 	if err != nil {
 		return err
 	}
-	defaultDataDir := filepath.Join(homeDirectory, "Library", "Application Support", "dbpad")
+	defaultDataDir := filepath.Join(configDirectory, "dbpad")
 	sharedProfilesPath := flag.String("shared-profiles", os.Getenv("DBPAD_SHARED_PROFILES"), "shared team profiles YAML")
 	personalProfilesPath := flag.String("personal-profiles", filepath.Join(defaultDataDir, "profiles.yaml"), "personal profiles YAML")
 	dataDirectory := flag.String("data-dir", defaultDataDir, "directory for local state (history)")
@@ -118,22 +119,24 @@ func run() error {
 				mainWindow.SetBackgroundColour(titleBarColour(theme))
 			}
 		},
-		Settings:     settings.NewStore(filepath.Join(*dataDirectory, "settings.yaml")),
-		Dialogs:      dialogs,
-		SetClipboard: func(text string) bool { return dialogs.app.Clipboard.SetText(text) },
-		Jobs:         jobRegistry,
-		Runner:       manager,
-		Schemas:      manager,
-		KeyValues:    manager,
-		Files:        manager,
-		ListProfiles: profileRegistry.List,
-		ProfileByID:  profileRegistry.ByID,
-		Registry:     profileRegistry,
-		Openers:      openers,
-		Passwords:    passwordStore,
-		History:      historyStore,
-		Consoles:     consoleStore,
-		StaticFiles:  web.Dist(),
+		// WebView2 gets a response only once it is complete: streams go out in rounds
+		BufferedResponses: runtime.GOOS == "windows",
+		Settings:          settings.NewStore(filepath.Join(*dataDirectory, "settings.yaml")),
+		Dialogs:           dialogs,
+		SetClipboard:      func(text string) bool { return dialogs.app.Clipboard.SetText(text) },
+		Jobs:              jobRegistry,
+		Runner:            manager,
+		Schemas:           manager,
+		KeyValues:         manager,
+		Files:             manager,
+		ListProfiles:      profileRegistry.List,
+		ProfileByID:       profileRegistry.ByID,
+		Registry:          profileRegistry,
+		Openers:           openers,
+		Passwords:         passwordStore,
+		History:           historyStore,
+		Consoles:          consoleStore,
+		StaticFiles:       web.Dist(),
 	})
 
 	app := application.New(application.Options{
@@ -218,7 +221,7 @@ func logToFile(logPath string) error {
 	if err != nil {
 		return err
 	}
-	log.SetOutput(io.MultiWriter(os.Stderr, logFile))
+	log.SetOutput(io.MultiWriter(logFile, os.Stderr)) // the file first: a Windows app has no stderr, and a failed write ends the list
 	return debug.SetCrashOutput(logFile, debug.CrashOptions{})
 }
 

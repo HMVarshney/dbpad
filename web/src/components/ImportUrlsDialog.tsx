@@ -6,6 +6,7 @@ import { ENGINES } from "./EngineTile";
 import { INPUT_CLASS } from "./formControls";
 import { parseImportList } from "./importUrls";
 import { Modal } from "./Modal";
+import { passwordStoreName } from "../platform";
 
 export function ImportUrlsDialog() {
   const [text, setText] = useState("");
@@ -56,7 +57,7 @@ export function ImportUrlsDialog() {
       )}
       {failures.map((failure) => <p key={failure} class="m-0 mt-2 text-danger" role="alert">{failure}</p>)}
       <div class="mt-4 flex items-center justify-end gap-2">
-        <span class="mr-auto text-[12px] text-fg-muted">Passwords go to your Keychain. Production connections start read-only.</span>
+        <span class="mr-auto text-[12px] text-fg-muted">Passwords go to your {passwordStoreName}. Production connections start read-only.</span>
         <button type="button" class="btn-secondary" onClick={close}>Cancel</button>
         <button type="button" class="btn-primary" data-testid="import-run" disabled={importing || submissions.length === 0} onClick={() => void runImport()}>
           {importing ? "Importing…" : submissions.length > 0 ? `Import ${submissions.length}` : "Import"}

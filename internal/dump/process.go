@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"dbpad/internal/childprocess"
 	"dbpad/internal/jobs"
 )
 
@@ -159,7 +160,8 @@ type processSpec struct {
 func runProcess(ctx context.Context, job *jobs.Job, spec processSpec) (exitCode int, startError error) {
 	command := exec.CommandContext(ctx, spec.path, spec.args...)
 	command.Env = spec.environment
-	command.Cancel = func() error { return command.Process.Signal(os.Interrupt) }
+	childprocess.Prepare(command)
+	command.Cancel = func() error { return childprocess.Interrupt(command.Process) }
 	command.WaitDelay = killDelay
 	stderrWriter := &lineWriter{job: job}
 	command.Stderr = stderrWriter

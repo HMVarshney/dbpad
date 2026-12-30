@@ -26,6 +26,7 @@ export function setThemeMode(newMode: ThemeMode): void {
 interface NativeWindow {
   /** Called by the native View > Theme menu (cmd/dbpad/menu.go). */
   dbpadSetThemeMode?: (requestedMode: string) => void;
+  chrome?: { webview?: { postMessage: (message: string) => void } };
   webkit?: { messageHandlers?: { external?: { postMessage: (message: string) => void } } };
 }
 
@@ -33,7 +34,9 @@ function connectNativeMenu(): void {
   const nativeWindow = window as unknown as NativeWindow;
   nativeWindow.dbpadSetThemeMode = (requestedMode) => setThemeMode(parseThemeMode(requestedMode));
   // Wails holds back every script it is asked to run until the page says this (its own runtime script would; dbpad does not load it)
-  nativeWindow.webkit?.messageHandlers?.external?.postMessage("wails:runtime:ready");
+  const readyMessage = "wails:runtime:ready";
+  nativeWindow.webkit?.messageHandlers?.external?.postMessage(readyMessage);
+  nativeWindow.chrome?.webview?.postMessage(readyMessage); // Windows
 }
 
 /** Call once, before the first render. */

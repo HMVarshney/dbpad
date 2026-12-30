@@ -11,6 +11,7 @@ import {
 import { ENGINES } from "./EngineTile";
 import { ChoiceBar, Field, INPUT_CLASS, SwitchRow } from "./formControls";
 import { Modal } from "./Modal";
+import { passwordStoreName, thisComputer } from "../platform";
 
 const COLOR_SWATCHES = ["#ef4444", "#f59e0b", "#22c55e", "#06b6d4", "#4c8dff", "#a855f7"];
 
@@ -336,7 +337,7 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
                   >{passwordVisible ? <EyeOff size={13} /> : <Eye size={13} />}</button>
                 </div>
                 <div class="col-span-6 -mt-1 flex items-start justify-between gap-3 text-[12px] text-fg-muted">
-                  <span>Without an access key, dbpad uses the AWS login of this Mac (the profile above, or the default one). A secret is saved in your Keychain.</span>
+                  <span>Without an access key, dbpad uses the AWS login of {thisComputer} (the profile above, or the default one). A secret is saved in your {passwordStoreName}.</span>
                   {isEditing && !isReadOnlyView && (
                     <label class="flex shrink-0 items-center gap-1.5">
                       <input
@@ -426,7 +427,7 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
               >{passwordVisible ? <EyeOff size={13} /> : <Eye size={13} />}</button>
             </div>
             <div class="col-span-6 -mt-1 flex items-center justify-between gap-3 text-[12px] text-fg-muted">
-              <span>Passwords are saved in your Keychain, never in a file.</span>
+              <span>Passwords are saved in your {passwordStoreName}, never in a file.</span>
               {isEditing && !isReadOnlyView && (
                 <label class="flex items-center gap-1.5">
                   <input
