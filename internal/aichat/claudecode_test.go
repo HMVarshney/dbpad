@@ -1,6 +1,7 @@
 package aichat
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -38,9 +39,10 @@ var claudeCodeAnswer = []string{claudeCodeStart,
 
 // claudeCodeFixture is a chat with a stand-in for claude: a script that keeps what it is given and prints outputPath.
 type claudeCodeFixture struct {
-	service   *Service
-	directory string
-	enabled   bool
+	service     *Service
+	directory   string
+	enabled     bool
+	programPath string
 }
 
 func newClaudeCodeFixture(t *testing.T) *claudeCodeFixture {
@@ -70,8 +72,15 @@ cat errors >&2
 	}
 	t.Cleanup(func() { _ = chatStore.Close() })
 	current.service = New(Config{Passwords: savedPasswords{}, Chats: chatStore, ClaudeCode: &ClaudeCodeConfig{
-		Enabled: func() (bool, error) { return current.enabled, nil }, SetEnabled: func(enabled bool) error { current.enabled = enabled; return nil },
-		FindProgram:  func() string { return filepath.Join(current.directory, "claude") },
+		Enabled: func() (bool, error) { return current.enabled, nil }, SetEnabled: func(enabled bool, programPath *string) error {
+			current.enabled = enabled
+			if programPath != nil {
+				current.programPath = *programPath
+			}
+			return nil
+		},
+		ProgramPath:  func() string { return current.programPath },
+		FindProgram:  func(chosenPath string) string { return cmp.Or(chosenPath, filepath.Join(current.directory, "claude")) },
 		ToolsCommand: []string{"/example/dbpad-mcp", "-max-result-bytes", "40000"}, WorkingDirectory: filepath.Join(current.directory, "empty"),
 	}})
 	t.Cleanup(current.service.Close)
@@ -218,11 +227,11 @@ func TestClaudeCodeIsOffUntilTurnedOn(t *testing.T) {
 		t.Fatal("on without the user")
 	}
 	current.write(t, "auth", `{"loggedIn":false}`)
-	if err := current.service.UseClaudeCode(context.Background(), true); !errors.Is(err, ErrKeyRefused) || !strings.Contains(err.Error(), "not signed in") || isOn() {
+	if err := current.service.UseClaudeCode(context.Background(), true, nil); !errors.Is(err, ErrKeyRefused) || !strings.Contains(err.Error(), "not signed in") || isOn() {
 		t.Fatalf("signed out: %v", err)
 	}
 	current.write(t, "auth", `{"loggedIn":true}`)
-	if err := current.service.UseClaudeCode(context.Background(), true); err != nil || !isOn() {
+	if err := current.service.UseClaudeCode(context.Background(), true, nil); err != nil || !isOn() {
 		t.Fatalf("turn on: %v", err)
 	}
 	if models, err := current.service.Models(context.Background()); err != nil || len(models) != 1 || models[0].Models[0].ID != claudeCodeAccountModel {
@@ -231,7 +240,14 @@ func TestClaudeCodeIsOffUntilTurnedOn(t *testing.T) {
 	if err := current.service.SetKey(context.Background(), claudeCodeProviderID, "x"); !errors.Is(err, ErrKeyRefused) {
 		t.Errorf("a key was accepted: %v", err)
 	}
-	if err := current.service.UseClaudeCode(context.Background(), false); err != nil || isOn() {
+	wrongPath, rightPath := filepath.Join(current.directory, "nowhere", "claude"), filepath.Join(current.directory, "claude")
+	if err := current.service.UseClaudeCode(context.Background(), true, &wrongPath); !errors.Is(err, ErrKeyRefused) || current.programPath != "" {
+		t.Errorf("wrong path: %v, saved %q", err, current.programPath)
+	}
+	if err := current.service.UseClaudeCode(context.Background(), true, &rightPath); err != nil || current.programPath != rightPath {
+		t.Errorf("typed path: %v, saved %q", err, current.programPath)
+	}
+	if err := current.service.UseClaudeCode(context.Background(), false, nil); err != nil || isOn() {
 		t.Fatalf("turn off: %v", err)
 	}
 }
@@ -254,7 +270,7 @@ func TestRealClaudeCode(t *testing.T) {
 	}
 	current := newFixture(t)
 	toolsCommand := current.toolsCommand
-	claudeCodeConfig := &ClaudeCodeConfig{Enabled: func() (bool, error) { return true, nil }, FindProgram: FindClaudeCode, ToolsCommand: toolsCommand, WorkingDirectory: t.TempDir()}
+	claudeCodeConfig := &ClaudeCodeConfig{Enabled: func() (bool, error) { return true, nil }, ProgramPath: func() string { return "" }, FindProgram: FindClaudeCode, ToolsCommand: toolsCommand, WorkingDirectory: t.TempDir()}
 	config := current.service.config
 	config.ClaudeCode = claudeCodeConfig
 	service := New(config)

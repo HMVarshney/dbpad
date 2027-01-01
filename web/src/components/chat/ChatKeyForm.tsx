@@ -19,6 +19,8 @@ export function ChatKeyForm({ fixedProvider, onDone }: { fixedProvider?: string;
   const [key, setKey] = useState("");
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  // asked for only once dbpad could not start Claude Code by itself
+  const [programPath, setProgramPath] = useState<string | undefined>(undefined);
   const provider = fixedProvider ?? (pickedProvider || providers[0]?.id || "");
   const name = providerName(providers, provider);
   const replacing = providerHasKey(providers, provider);
@@ -31,12 +33,13 @@ export function ChatKeyForm({ fixedProvider, onDone }: { fixedProvider?: string;
     setSaving(true);
     setErrorMessage("");
     try {
-      if (withoutKey) await setUseClaudeCode(true);
+      if (withoutKey) await setUseClaudeCode(true, programPath?.trim());
       else await setChatKey(provider, key.trim());
       setKey("");
       onDone();
     } catch (requestError) {
       setErrorMessage(requestError instanceof Error ? requestError.message : String(requestError));
+      if (withoutKey) setProgramPath((typedPath) => typedPath ?? "");
     }
     setSaving(false);
   };
@@ -53,9 +56,20 @@ export function ChatKeyForm({ fixedProvider, onDone }: { fixedProvider?: string;
         />
       )}
       {withoutKey ? (
+        <>
         <p class="m-0" data-testid="chat-claude-code-hint">
           Uses the Claude Code installed on this computer, with the account you are signed in to there. No API key is needed; questions count towards your Claude plan's limits. It gets only dbpad's read-only tools, and none of your Claude Code settings.
         </p>
+        {programPath !== undefined && (
+          <label class="flex flex-col gap-1">
+            <span class="text-fg-muted">Path of Claude Code (empty = look for it)</span>
+            <input
+              type="text" class={INPUT_CLASS} value={programPath} autocomplete="off" autoCapitalize="off" autoCorrect="off" spellcheck={false}
+              data-testid="claude-code-path" onInput={(inputEvent) => setProgramPath(inputEvent.currentTarget.value)}
+            />
+          </label>
+        )}
+        </>
       ) : (
       <label class="flex flex-col gap-1">
         <span class="text-fg-muted">{replacing ? `New ${name} API key` : `${name} API key`}</span>

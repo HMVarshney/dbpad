@@ -186,7 +186,7 @@ function quoteForShell(word: string): string {
 
 export function mcpSetupCommand(program: AiAccessProgram): string {
   const argumentWords = program.arguments.map((argument) => (/^-[a-z-]+$/.test(argument) ? argument : quoteForShell(argument)));
-  return ["claude mcp add dbpad --", quoteForShell(program.command), ...argumentWords].join(" ");
+  return ["claude mcp add --scope user dbpad --", quoteForShell(program.command), ...argumentWords].join(" ");
 }
 
 export interface AiAccessTexts {

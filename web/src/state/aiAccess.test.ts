@@ -147,12 +147,12 @@ describe("runSavePlan", () => {
 
 it("quotes the program path in the setup command", () => {
   expect(mcpSetupCommand({ command: "/Applications/My Apps/dbpad.app/Contents/MacOS/dbpad-mcp", arguments: [] }))
-    .toBe('claude mcp add dbpad -- "/Applications/My Apps/dbpad.app/Contents/MacOS/dbpad-mcp"');
+    .toBe('claude mcp add --scope user dbpad -- "/Applications/My Apps/dbpad.app/Contents/MacOS/dbpad-mcp"');
 });
 
 it("names the team file in the setup command", () => {
   expect(mcpSetupCommand({ command: "/a/dbpad-mcp", arguments: ["-shared-profiles", "/team files/$x.yaml"] }))
-    .toBe('claude mcp add dbpad -- "/a/dbpad-mcp" -shared-profiles "/team files/\\$x.yaml"');
+    .toBe('claude mcp add --scope user dbpad -- "/a/dbpad-mcp" -shared-profiles "/team files/\\$x.yaml"');
 });
 
 describe("readOnlyUserWarning", () => {

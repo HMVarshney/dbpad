@@ -53,15 +53,16 @@ func (apiServer *server) handleSetChatKey(w http.ResponseWriter, r *http.Request
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// PUT /api/chat/claude-code { enabled } → 204; 400 says why the installed Claude Code cannot be used.
+// PUT /api/chat/claude-code { enabled, programPath? } → 204; 400 says why the installed Claude Code cannot be used.
 func (apiServer *server) handleUseClaudeCode(w http.ResponseWriter, r *http.Request) {
 	var request struct {
-		Enabled bool `json:"enabled"`
+		Enabled     bool    `json:"enabled"`
+		ProgramPath *string `json:"programPath"`
 	}
 	if !apiServer.hasChat(w) || !decodeBody(w, r, &request) {
 		return
 	}
-	err := apiServer.config.Chat.UseClaudeCode(r.Context(), request.Enabled)
+	err := apiServer.config.Chat.UseClaudeCode(r.Context(), request.Enabled, request.ProgramPath)
 	if errors.Is(err, aichat.ErrKeyRefused) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return

@@ -200,8 +200,9 @@ export function saveChatKey(provider: string, key: string): Promise<void> {
 }
 
 /** ApiError 400 says why the Claude Code installed on this computer cannot be used. */
-export function saveUseClaudeCode(enabled: boolean): Promise<void> {
-  return requestJson("PUT", "api/chat/claude-code", { enabled });
+/** programPath: where the program is, "" = dbpad looks for it, omitted = as saved. */
+export function saveUseClaudeCode(enabled: boolean, programPath?: string): Promise<void> {
+  return requestJson("PUT", "api/chat/claude-code", { enabled, programPath });
 }
 
 /** Throws ApiError for non-2xx: 404 the chat is gone, 409 a turn is already running. */

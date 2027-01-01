@@ -23,6 +23,8 @@ type Settings struct {
 	AIAccess []string `yaml:"ai_access,omitempty" json:"-"`
 	// ChatClaudeCode lets the chat answer with the Claude Code installed on this computer.
 	ChatClaudeCode bool `yaml:"chat_claude_code,omitempty" json:"-"`
+	// ChatClaudeCodePath is where the user says Claude Code is; "" = dbpad looks for it.
+	ChatClaudeCodePath string `yaml:"chat_claude_code_path,omitempty" json:"-"`
 }
 
 // AllowsAI reports whether AI tools may query the connection.
@@ -82,9 +84,14 @@ func (store *Store) SetAIAccess(profileID string, allowed bool) error {
 	})
 }
 
-// SetChatClaudeCode turns answering with the installed Claude Code on or off.
-func (store *Store) SetChatClaudeCode(enabled bool) error {
-	return store.update(func(current *Settings) { current.ChatClaudeCode = enabled })
+// SetChatClaudeCode turns answering with the installed Claude Code on or off; a nil programPath keeps the saved one.
+func (store *Store) SetChatClaudeCode(enabled bool, programPath *string) error {
+	return store.update(func(current *Settings) {
+		current.ChatClaudeCode = enabled
+		if programPath != nil {
+			current.ChatClaudeCodePath = *programPath
+		}
+	})
 }
 
 // update changes the settings and rewrites the file atomically.

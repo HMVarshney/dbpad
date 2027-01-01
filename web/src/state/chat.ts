@@ -173,8 +173,8 @@ export async function setChatKey(provider: string, key: string): Promise<void> {
 }
 
 /** Throws ApiError when Claude Code is missing or not signed in. */
-export async function setUseClaudeCode(enabled: boolean): Promise<void> {
-  await changeProvider(() => saveUseClaudeCode(enabled));
+export async function setUseClaudeCode(enabled: boolean, programPath?: string): Promise<void> {
+  await changeProvider(() => saveUseClaudeCode(enabled, programPath));
 }
 
 async function changeProvider(saveChange: () => Promise<void>): Promise<void> {

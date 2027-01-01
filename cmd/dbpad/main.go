@@ -125,6 +125,10 @@ func run() error {
 			current, err := settingsStore.Get()
 			return current.ChatClaudeCode, err
 		},
+		ProgramPath: func() string {
+			current, _ := settingsStore.Get() // unreadable settings also leave Claude Code off
+			return current.ChatClaudeCodePath
+		},
 		SetEnabled: settingsStore.SetChatClaudeCode, FindProgram: aichat.FindClaudeCode, WorkingDirectory: filepath.Join(*dataDirectory, "claude-code"),
 	}
 	if aiCommand != "" {

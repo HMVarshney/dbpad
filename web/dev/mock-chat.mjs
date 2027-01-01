@@ -131,6 +131,11 @@ export async function handleChatRequest(request, response, url, body, sendJson, 
       noContent();
     }
   } else if (url.pathname === "/api/chat/claude-code" && request.method === "PUT") {
+    // with MOCK_NO_CLAUDE=1 it is found only at /opt/claude
+    if (body.enabled && process.env.MOCK_NO_CLAUDE && body.programPath !== "/opt/claude") {
+      sendJson(response, 400, { message: body.programPath ? "there is no Claude Code at this path" : "Claude Code was not found on this computer" });
+      return true;
+    }
     if (body.enabled) apiKeys.set("claude-code", "on");
     else apiKeys.delete("claude-code");
     noContent();

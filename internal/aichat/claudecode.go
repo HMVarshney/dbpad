@@ -34,42 +34,25 @@ const (
 // ClaudeCodeConfig lets the chat answer with the Claude Code program the user installed and signed in to. dbpad starts
 // it like a terminal would and never reads, stores or passes on its login.
 type ClaudeCodeConfig struct {
-	// Enabled is the user's choice; SetEnabled saves it.
+	// Enabled is the user's choice; SetEnabled saves it, with the program's path unless that is nil.
 	Enabled    func() (bool, error)
-	SetEnabled func(enabled bool) error
-	// FindProgram returns the path of claude, "" when it is not installed.
-	FindProgram func() string
+	SetEnabled func(enabled bool, programPath *string) error
+	// ProgramPath is the path the user typed, "" when dbpad is to look for the program itself.
+	ProgramPath func() string
+	// FindProgram returns the path of claude, "" when it is not installed; see FindClaudeCode.
+	FindProgram func(chosenPath string) string
 	// ToolsCommand starts dbpad-mcp: the program and its arguments. Empty when it is missing.
 	ToolsCommand []string
 	// WorkingDirectory is an empty folder of dbpad's own, so that Claude Code finds no project in it.
 	WorkingDirectory string
 }
 
-// FindClaudeCode looks where Claude Code's installers put it: an app started from the Finder has no useful PATH.
-func FindClaudeCode() string {
-	homeDirectory, _ := os.UserHomeDir()
-	programName := childprocess.Executable("claude")
-	for _, directory := range []string{
-		filepath.Join(homeDirectory, ".local", "bin"), filepath.Join(homeDirectory, ".claude", "local"),
-		"/opt/homebrew/bin", "/usr/local/bin", filepath.Join(homeDirectory, ".npm-global", "bin"),
-	} {
-		programPath := filepath.Join(directory, programName)
-		if info, err := os.Stat(programPath); err == nil && !info.IsDir() {
-			return programPath
-		}
-	}
-	programPath, err := exec.LookPath(programName)
-	if err != nil {
-		return ""
-	}
-	return programPath
-}
-
 // claudeCode is the provider. It has no API key: its "key" only says that the user turned it on.
 type claudeCode struct{ config ClaudeCodeConfig }
 
 var (
-	errClaudeCodeMissing   = errors.New("Claude Code was not found on this computer; install it, sign in, then try again")
+	errClaudeCodeMissing   = errors.New("Claude Code was not found on this computer; install it and sign in, or enter where it is, then try again")
+	errClaudeCodeWrongPath = errors.New("there is no Claude Code at this path; to see it, run `which claude` in a terminal (`where claude` on Windows)")
 	errClaudeCodeSignedOut = errors.New("Claude Code is not signed in: run claude in a terminal, sign in, then try again")
 	errClaudeCodeTools     = errors.New("Claude Code did not start with exactly dbpad's tools; update Claude Code and dbpad, then try again")
 )
@@ -80,7 +63,7 @@ var keptClaudeVariables = []string{"CLAUDE_CONFIG_DIR", "CLAUDE_CODE_GIT_BASH_PA
 // command prepares a run. What the environment sets for Claude Code is left out: a key there would be billed instead of
 // the user's plan, and variables of an outer Claude Code session change how it behaves.
 func (provider claudeCode) command(ctx context.Context, arguments ...string) (*exec.Cmd, error) {
-	programPath := provider.config.FindProgram()
+	programPath := provider.config.FindProgram(provider.config.ProgramPath())
 	if programPath == "" {
 		return nil, errClaudeCodeMissing
 	}
@@ -469,16 +452,24 @@ func toolResultText(content json.RawMessage) string {
 }
 
 // UseClaudeCode turns answering with the installed Claude Code on, after checking that it is signed in, or off.
-func (service *Service) UseClaudeCode(ctx context.Context, enabled bool) error {
+// programPath is where the user says it is: "" = look for it, nil = as saved.
+func (service *Service) UseClaudeCode(ctx context.Context, enabled bool, programPath *string) error {
 	if service.config.ClaudeCode == nil {
 		return keyRefusal{errClaudeCodeMissing}
 	}
 	if enabled {
 		checkCtx, cancelCheck := context.WithTimeout(ctx, 20*time.Second)
 		defer cancelCheck()
-		if err := (claudeCode{*service.config.ClaudeCode}).check(checkCtx); err != nil {
+		checkedConfig := *service.config.ClaudeCode
+		if programPath != nil {
+			if *programPath != "" && thisComputer().programAt(*programPath) == "" {
+				return keyRefusal{errClaudeCodeWrongPath}
+			}
+			checkedConfig.ProgramPath = func() string { return *programPath }
+		}
+		if err := (claudeCode{checkedConfig}).check(checkCtx); err != nil {
 			return keyRefusal{err}
 		}
 	}
-	return service.config.ClaudeCode.SetEnabled(enabled)
+	return service.config.ClaudeCode.SetEnabled(enabled, programPath)
 }
