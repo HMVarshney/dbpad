@@ -60,6 +60,7 @@ export interface ChatMessageRequest {
   /** The active tab's connection, only a hint; "" without a tab. */
   profileId: string;
   database: string;
+  mentions: { text: string; tables: { profileId: string; database: string; schema: string; name: string }[]; more: boolean }[];
 }
 
 /** One NDJSON line of `POST /api/chat/messages` (docs/api.md). */
@@ -284,6 +285,8 @@ export interface SearchHit {
 export interface SearchResult {
   results: SearchHit[];
   truncated: boolean;
+  /** Only for a `savedOnly` search: requested databases whose names are not saved, so they were not searched. */
+  missingDatabases?: number;
   indexState?: "ready" | "building" | "none";
   indexedAt?: string;
   progress?: { databasesDone: number; databasesTotal: number };

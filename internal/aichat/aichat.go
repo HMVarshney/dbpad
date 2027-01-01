@@ -83,6 +83,24 @@ type Question struct {
 	// OpenConnection and OpenDatabase are what the user has open; "" = nothing.
 	OpenConnection string
 	OpenDatabase   string
+	Mentions       []Mention
+}
+
+// Mention is a #name in the question. A name typed only in part stands for every table it matches.
+type Mention struct {
+	Text   string           `json:"text"`
+	Tables []MentionedTable `json:"tables"`
+	// More says that there are more matches than Tables holds.
+	More bool `json:"more,omitempty"`
+}
+
+// MentionedTable is a table a Mention may stand for.
+type MentionedTable struct {
+	Connection   string `json:"connection"`
+	ConnectionID string `json:"connectionId"`
+	Database     string `json:"database,omitempty"`
+	Schema       string `json:"schema,omitempty"`
+	Name         string `json:"name"`
 }
 
 // KeyStore keeps the API keys (the keychain).
@@ -318,6 +336,12 @@ func contextHint(question Question, now time.Time) string {
 			hint += fmt.Sprintf(", database %s", openDatabase)
 		}
 		hint += "."
+	}
+	if len(question.Mentions) > 0 {
+		mentions, _ := json.Marshal(question.Mentions) // it escapes < and >, so a name cannot end the block
+		hint += " Tables named with # in the question: " + string(mentions) + ". Describe them directly instead of listing tables." +
+			" When one text has several tables, or \"more\", it is part of a name: use the table that fits the question and say which, or ask." +
+			" When it has none, look it up with the tools: it may be a table, a Redis key or an S3 file."
 	}
 	return "<context>" + hint + "</context>"
 }

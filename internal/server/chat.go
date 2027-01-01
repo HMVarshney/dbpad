@@ -73,15 +73,50 @@ func (apiServer *server) handleUseClaudeCode(w http.ResponseWriter, r *http.Requ
 	w.WriteHeader(http.StatusNoContent)
 }
 
+const (
+	maxChatMentions  = 20
+	maxMentionTables = 20
+)
+
+// chatMention is a #name in a question, with the tables the page found for it.
+type chatMention struct {
+	Text   string `json:"text"`
+	Tables []struct {
+		ProfileID string `json:"profileId"`
+		Database  string `json:"database"`
+		Schema    string `json:"schema"`
+		Name      string `json:"name"`
+	} `json:"tables"`
+	More bool `json:"more"`
+}
+
+// allowedMentions names only tables of connections opened to AI.
+func (apiServer *server) allowedMentions(requested []chatMention) []aichat.Mention {
+	var mentions []aichat.Mention
+	currentSettings := apiServer.currentSettings()
+	for _, mention := range requested[:min(len(requested), maxChatMentions)] {
+		allowed := aichat.Mention{Text: mention.Text, Tables: []aichat.MentionedTable{}, More: mention.More || len(mention.Tables) > maxMentionTables}
+		for _, table := range mention.Tables[:min(len(mention.Tables), maxMentionTables)] {
+			if profile, found := apiServer.config.ProfileByID(table.ProfileID); found && currentSettings.AllowsAI(profile.ID) {
+				allowed.Tables = append(allowed.Tables, aichat.MentionedTable{
+					Connection: profile.Name, ConnectionID: profile.ID, Database: table.Database, Schema: table.Schema, Name: table.Name})
+			}
+		}
+		mentions = append(mentions, allowed)
+	}
+	return mentions
+}
+
 // POST /api/chat/messages → NDJSON lines of aichat.Event.
 func (apiServer *server) handleChatMessage(w http.ResponseWriter, r *http.Request) {
 	var request struct {
-		ConversationID string `json:"conversationId"`
-		Text           string `json:"text"`
-		Provider       string `json:"provider"`
-		Model          string `json:"model"`
-		ProfileID      string `json:"profileId"`
-		Database       string `json:"database"`
+		ConversationID string        `json:"conversationId"`
+		Text           string        `json:"text"`
+		Provider       string        `json:"provider"`
+		Model          string        `json:"model"`
+		ProfileID      string        `json:"profileId"`
+		Database       string        `json:"database"`
+		Mentions       []chatMention `json:"mentions"`
 	}
 	if !apiServer.hasChat(w) || !decodeBody(w, r, &request) {
 		return
@@ -106,6 +141,7 @@ func (apiServer *server) handleChatMessage(w http.ResponseWriter, r *http.Reques
 			question.OpenConnection, question.OpenDatabase = profile.Name, request.Database
 		}
 	}
+	question.Mentions = apiServer.allowedMentions(request.Mentions)
 	encoder := json.NewEncoder(w)
 	started := false
 	err := apiServer.config.Chat.Ask(r.Context(), question, func(event aichat.Event) error {

@@ -280,7 +280,7 @@ func (apiServer *server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	searchRequest := core.SearchRequest{
 		Database: query.Get("database"), Scope: indexScopeFromQuery(r), Query: searchText, Kinds: kinds,
-		IncludeSystem: queryFlag(r, "includeSystem"), Limit: limit,
+		IncludeSystem: queryFlag(r, "includeSystem"), SavedOnly: queryFlag(r, "savedOnly"), Limit: limit,
 	}
 	// ClickHouse is searched in the name index (memory); Postgres reads its catalog directly.
 	result, err := apiServer.config.Schemas.SearchNames(r.Context(), r.PathValue("id"), searchRequest)

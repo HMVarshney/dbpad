@@ -263,10 +263,11 @@ func TestRealClaudeCode(t *testing.T) {
 		t.Fatal(err)
 	}
 	conversationID := ""
+	var mentions []Mention
 	ask := func(ctx context.Context, text string) string {
 		t.Helper()
 		var shown strings.Builder
-		if err := service.Ask(ctx, Question{ConversationID: conversationID, Text: text, Provider: claudeCodeProviderID, Model: "haiku", OpenConnection: "Events"}, func(event Event) error {
+		if err := service.Ask(ctx, Question{ConversationID: conversationID, Text: text, Provider: claudeCodeProviderID, Model: "haiku", OpenConnection: "Events", Mentions: mentions}, func(event Event) error {
 			if event.Type == "started" {
 				conversationID = event.ConversationID
 			}
@@ -285,6 +286,13 @@ func TestRealClaudeCode(t *testing.T) {
 	if shown := ask(context.Background(), "Without looking anything up: what number did you find before? Then say whether you have a tool that reads local files or runs shell commands, yes or no."); !strings.Contains(shown, "42") {
 		t.Error("the chat before was not known")
 	}
+	mentions = []Mention{{Text: "#stat_dat", Tables: []MentionedTable{
+		{Connection: "Events", ConnectionID: "aichat-test-events", Database: "postgres", Schema: "pg_catalog", Name: "pg_stat_database"},
+		{Connection: "Events", ConnectionID: "aichat-test-events", Database: "postgres", Schema: "pg_catalog", Name: "pg_stat_database_conflicts"}}}}
+	if shown := ask(context.Background(), "How many rows are in #stat_dat? I mean the one about conflicts."); !strings.Contains(shown, "pg_stat_database_conflicts") || strings.Contains(shown, `"name":"list_tables"`) {
+		t.Error("the partial name was not used")
+	}
+	mentions = nil
 	service.mutex.Lock()
 	runningBefore := len(service.running)
 	service.mutex.Unlock()

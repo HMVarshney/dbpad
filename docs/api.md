@@ -82,7 +82,7 @@ timestamps, UUIDs, hex `\x…` for binary), arrays and objects (JSON, ClickHouse
 | `GET /api/chat` | — | `{ providers: [{ id, name, hasKey, usesKey }], provider, model }`; `usesKey` is false for `claude-code`, whose `hasKey` says that it is turned on; `provider` and `model` are for a first chat; a key is never returned |
 | `PUT /api/chat/key` | `{ provider, key }` (`anthropic` or `openai`) | `204`; checked with the provider, then saved in the Keychain; empty string deletes. `400` when the provider does not accept it |
 | `PUT /api/chat/claude-code` | `{ enabled }` | `204`; turning it on checks that Claude Code is installed and signed in, else `400` |
-| `POST /api/chat/messages` | `{ conversationId, text, provider, model, profileId, database }` (`conversationId` empty = new chat; `provider` and `model` belong together and apply from this question on; the last two = what is open, a hint) | NDJSON: `started`, `text`, `tool`, `toolResult`, then `done` or `error` (`aichat.Event`). After `error` the turn is not part of the chat. `404` unknown chat, `409` still answering |
+| `POST /api/chat/messages` | `{ conversationId, text, provider, model, profileId, database, mentions }` (`mentions: [{ text, tables: [{ profileId, database, schema, name }], more }]` are the tables named with `#`; those of connections without AI access are dropped; `conversationId` empty = new chat; `provider` and `model` belong together and apply from this question on; `profileId` and `database` = what is open, a hint) | NDJSON: `started`, `text`, `tool`, `toolResult`, then `done` or `error` (`aichat.Event`). After `error` the turn is not part of the chat. `404` unknown chat, `409` still answering |
 | `POST /api/chat/stop` | `{ conversationId }` | `204`; the stream ends with `error` and `stopped: true` |
 | `GET /api/chat/models` | — | `{ providers: [{ id, name, models: [{ id, displayName }], error }] }`, for each provider with a key (and Claude Code when on, with its model aliases), newest model first; `error` when a list can't be read |
 | `GET /api/chats` | — | `{ chats: [{ id, title, provider, model, updatedAt, running }] }`, last used first |
@@ -211,7 +211,7 @@ objects, searched in a few ms).
 | `GET /databases` | `includeSystem?` | `{ databases: DatabaseInfo[], cachedAt }` |
 | `GET /schemas` | `database?`, `includeSystem?` | `{ schemas: SchemaSummary[], cachedAt }` |
 | `GET /objects` | `database`, `schema`, `includeSystem?`, `limit?` | `ObjectsResult` (has `cachedAt`) |
-| `GET /search` | `q`, `database?`, `databases?` \| `allDatabases?` (ClickHouse: one of them required), `kinds?`, `limit?`, `includeSystem?` | `SearchResult` |
+| `GET /search` | `q`, `database?`, `databases?` \| `allDatabases?` (ClickHouse: one of them required), `kinds?`, `limit?`, `includeSystem?`, `savedOnly?` (ClickHouse: search the saved names and never start a build; `missingDatabases` counts the databases not searched) | `SearchResult` |
 | `GET /object` | `database?`, `schema`, `name`, `kind`, `arguments?` | `ObjectDescription` (live) |
 | `POST /estimate` | body `{ database, sql }` | `{ tables: [{ database, table, rows }] }` — ClickHouse `EXPLAIN ESTIMATE` (3 s limit, nothing is run); `422` for other kinds |
 | `GET /definition` | same as `/object` | `ObjectDefinition` (live) |

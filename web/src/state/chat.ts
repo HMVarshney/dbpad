@@ -10,6 +10,8 @@ import {
 import type { ChatModelChoice, ChatProviderModels, ChatStatus, ChatSummary } from "../types";
 import { defaultChoice, providerHasKey, providerName } from "./chatList";
 import { applyChatEvent, failTurn, newTurn, savedTurn, type ChatTurn } from "./chatTranscript";
+import { partialNames, withPicked, keptMentions, type ChatMention, type MentionedTable } from "./chatMentions";
+import { resolveMentions } from "./chatMentionSearch";
 import { confirmDialog } from "./dialogs";
 import { activeTab, historyOpen, historyVersion } from "./store";
 
@@ -22,6 +24,8 @@ export interface ChatSession {
   choice: ChatModelChoice | undefined;
   turns: ChatTurn[];
   draft: string;
+  /** Tables picked with #, for this draft and the one that comes back when a question fails. */
+  mentions: ChatMention[];
   phase: "idle" | "running" | "stopping";
   load: "loading" | "loaded" | "failed";
   /** Why loading, stopping or changing the model failed. */
@@ -41,7 +45,7 @@ export const chatView = signal<"chat" | "list">("chat");
 let nextNumber = 1;
 
 function emptySession(): ChatSession {
-  return { key: `new-${nextNumber++}`, chatId: "", title: "", choice: undefined, turns: [], draft: "", phase: "idle", load: "loaded", errorMessage: "" };
+  return { key: `new-${nextNumber++}`, chatId: "", title: "", choice: undefined, turns: [], draft: "", mentions: [], phase: "idle", load: "loaded", errorMessage: "" };
 }
 
 const firstSession = emptySession();
@@ -105,6 +109,12 @@ export function canAnswer(session: ChatSession): boolean {
 
 export function setChatDraft(sessionKey: string, draft: string): void {
   changeSession(sessionKey, { draft });
+}
+
+/** Puts a table picked from the # list into the draft. */
+export function pickMention(sessionKey: string, draft: string, text: string, table: MentionedTable): void {
+  const session = sessionOf(sessionKey);
+  if (session) changeSession(sessionKey, { draft, mentions: withPicked(session.draft, session.mentions, text, table) });
 }
 
 // ---------- status, key, models, list ----------
@@ -326,9 +336,11 @@ function abandonServerTurn(chatId: string | undefined): void {
 
 async function performTurn(sessionKey: string, run: ActiveRun, text: string, choice: ChatModelChoice): Promise<void> {
   const currentTab = activeTab();
+  const picked = keptMentions(text, sessionOf(sessionKey)?.mentions ?? []);
+  const mentions = partialNames(text, picked).length > 0 ? await resolveMentions(text, picked) : picked;
   const messageRequest = {
     conversationId: sessionOf(sessionKey)?.chatId ?? "", text, provider: choice.provider, model: choice.model,
-    profileId: currentTab?.profileId ?? "", database: currentTab?.database ?? "",
+    profileId: currentTab?.profileId ?? "", database: currentTab?.database ?? "", mentions,
   };
   const turnStatus = () => sessionOf(sessionKey)?.turns.find((turn) => turn.key === run.turnKey)?.status;
   try {

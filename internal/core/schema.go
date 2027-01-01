@@ -144,6 +144,8 @@ type SearchRequest struct {
 	Query         string
 	Kinds         []ObjectKind
 	IncludeSystem bool
+	// SavedOnly (ClickHouse) searches the saved names and never reads missing ones from the server.
+	SavedOnly bool
 	// Limit is the most results returned; 0 means DefaultSearchLimit.
 	Limit int
 }
@@ -160,8 +162,10 @@ type SearchHit struct {
 
 // SearchResult is the answer to Search.
 type SearchResult struct {
-	Results   []SearchHit `json:"results"`
-	Truncated bool        `json:"truncated"`
+	// MissingDatabases is set for a SavedOnly search: how many requested databases have no saved names.
+	MissingDatabases int         `json:"missingDatabases,omitempty"`
+	Results          []SearchHit `json:"results"`
+	Truncated        bool        `json:"truncated"`
 	// Name-index searches (ClickHouse) also report the index: IndexState is
 	// "ready", "building" (results come from a partial index) or "none".
 	IndexState string         `json:"indexState,omitempty"`

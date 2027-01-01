@@ -729,3 +729,23 @@ func TestRefreshReportsBuildingWhileExistingSlicesAreRebuilt(t *testing.T) {
 	close(release)
 	waitForIndexState(t, manager, selected("shop"), core.IndexReady)
 }
+
+func TestSavedOnlySearchNeverReadsTheServer(t *testing.T) {
+	source := newFakeIndexSource()
+	manager := newIndexManager(t, source, openTestStore(t))
+	savedOnly := func() core.SearchResult {
+		t.Helper()
+		result, err := manager.SearchNames(context.Background(), "ch", core.SearchRequest{Query: "events", Scope: selected("shop", "analytics"), SavedOnly: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	if result := savedOnly(); result.MissingDatabases != 2 || len(result.Results) != 0 || result.IndexState == core.IndexBuilding || len(source.fetched()) != 0 {
+		t.Fatalf("nothing saved: %+v, fetched %v", result, source.fetched())
+	}
+	waitForIndexState(t, manager, selected("shop"), core.IndexReady)
+	if result := savedOnly(); result.MissingDatabases != 1 || len(result.Results) == 0 || !equalStrings(source.fetched(), []string{"shop"}) {
+		t.Fatalf("shop saved: %+v, fetched %v", result, source.fetched())
+	}
+}

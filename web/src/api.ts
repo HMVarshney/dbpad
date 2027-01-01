@@ -1,7 +1,7 @@
 import type { AiAccessProgram } from "./state/aiAccess";
 import type {
   ActivityEntry, ConnectionTestResult, ConsoleConflict, ConsoleDocument, ConsoleInfo, DatabasesResult, EditRequest, ForeignKeys, EditResult, EditTarget, HistoryEntry, Kind, ObjectDefinition,
-  ObjectDescription, ObjectRef, ObjectsResult, Profile, ProfileSubmission, ReadEstimate, RunRequest, SchemasResult, SearchResult,
+  ObjectDescription, ObjectKind, ObjectRef, ObjectsResult, Profile, ProfileSubmission, ReadEstimate, RunRequest, SchemasResult, SearchResult,
   Statement, StreamEvent, TestSubmission, DialogFilter, DumpInspection, ExportDataRequest, ExportDumpRequest, JobEvent, JobStartResult,
   ChatMessageRequest, ChatModelChoice, ChatProviderModels, ChatStatus, ChatStreamEvent, ChatSummary, SavedChatTurn,
   RestoreRequest, ToolsResult, RedisCommandResult, RedisDatabasesResult, RedisEditRequest, RedisKeyDetail, RedisKeyPage,
@@ -279,22 +279,31 @@ export function fetchObjects(profileId: string, database: string, schema: string
   }));
 }
 
+export interface SearchOptions {
+  kinds?: readonly ObjectKind[];
+  limit?: number;
+  /** ClickHouse: search the saved names only, never read missing ones from the server. */
+  savedOnly?: boolean;
+}
+
 /**
  * `GET search`. `database` is the Postgres database; `scope` (ClickHouse) names the databases the server may index
  * and search: the selected ones only.
  */
 export function searchPath(
-  profileId: string, query: string, database: string | undefined, scope: IndexScope | undefined,
+  profileId: string, query: string, database: string | undefined, scope: IndexScope | undefined, options: SearchOptions = {},
 ): string {
   return explorerPath(profileId, "search", {
-    q: query, database: database || undefined, limit: "200", ...(scope ? indexScopeParams(scope) : {}),
+    q: query, database: database || undefined, limit: String(options.limit ?? 200), ...(scope ? indexScopeParams(scope) : {}),
+    kinds: options.kinds?.join(","), savedOnly: options.savedOnly ? "1" : undefined,
   });
 }
 
 export function searchObjects(
   profileId: string, query: string, database: string | undefined, scope: IndexScope | undefined, abortSignal: AbortSignal,
+  options?: SearchOptions,
 ): Promise<SearchResult> {
-  return getJson(searchPath(profileId, query, database, scope), abortSignal);
+  return getJson(searchPath(profileId, query, database, scope, options), abortSignal);
 }
 
 function objectRefParams(objectRef: ObjectRef): Record<string, string | undefined> {

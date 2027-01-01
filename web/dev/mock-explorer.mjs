@@ -318,7 +318,8 @@ export async function handleExplorerRequest(request, response, url, body, profil
       if (requested.length === 0) return sendJson(response, 400, { message: "databases or allDatabases is required" }) || true;
       advanceBuild();
       const missing = requested.filter((database) => !indexedAtByDatabase.has(database));
-      if (missing.length > 0 && !activeBuild) {
+      const savedOnly = param("savedOnly") === "1";
+      if (missing.length > 0 && !activeBuild && !savedOnly) {
         startIndexBuild("search", missing);
         advanceBuild();
       }
@@ -336,6 +337,7 @@ export async function handleExplorerRequest(request, response, url, body, profil
       sendJson(response, 200, {
         results: scored.slice(0, limit).map(({ entry }) => ({ database: entry.database, schema: entry.schema, kind: entry.kind, name: entry.name })),
         truncated: scored.length > limit,
+        missingDatabases: savedOnly ? missing.length : undefined,
         indexState: building ? "building" : indexedTimes.length === 0 ? "none" : "ready",
         indexedAt: indexedTimes[0],
         progress: building ? { databasesDone: done, databasesTotal: requested.length + 1 } : undefined,

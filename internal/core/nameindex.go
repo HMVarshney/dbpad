@@ -603,11 +603,18 @@ func (manager *Manager) SearchNames(ctx context.Context, profileID string, reque
 	// The global slice (functions, config dictionaries) is part of every scope.
 	wanted := append([]string{""}, names...)
 	view := index.viewOf(wanted)
-	if len(view.missingFetches) > 0 && manager.startIndexBuild(profileID, index, view.missingFetches, false) {
+	if !request.SavedOnly && len(view.missingFetches) > 0 && manager.startIndexBuild(profileID, index, view.missingFetches, false) {
 		view = index.viewOf(wanted)
 	}
 	result := searchSlices(view.slices, request)
 	result.IndexState, result.IndexError = view.state, view.indexError
+	if request.SavedOnly {
+		for _, target := range view.missingFetches {
+			if target != "" { // the slice of global objects is not a database
+				result.MissingDatabases++
+			}
+		}
+	}
 	if !view.indexedAt.IsZero() {
 		indexedAt := view.indexedAt
 		result.IndexedAt = &indexedAt

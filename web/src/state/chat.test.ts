@@ -21,6 +21,9 @@ vi.mock("./store", async () => {
   const { signal } = await import("@preact/signals");
   return { activeTab: () => undefined, historyOpen: signal(false), historyVersion: signal(0) };
 });
+vi.mock("./chatMentionSearch", () => ({
+  resolveMentions: (_draft: string, picked: object[]) => Promise.resolve([...picked, { text: "#part", tables: [], more: false }]),
+}));
 vi.mock("./dialogs", () => ({ confirmDialog: () => Promise.resolve(true) }));
 vi.mock("../api", () => ({
   ApiError: class extends Error {},
@@ -252,5 +255,28 @@ describe("Claude Code", () => {
     expect(chat.selectedChoice(chat.activeSession())).toEqual({ provider: "claude-code", model: "claude-code-default" });
     await chat.stopUsingClaudeCode();
     expect(chat.canAnswer(chat.activeSession())).toBe(false);
+  });
+});
+
+describe("# mentions", () => {
+  const orders = { profileId: "pg", database: "app", schema: "public", name: "orders" };
+
+  it("sends picked tables, keeps them when the question fails, and looks up the rest", async () => {
+    const key = chat.activeSessionKey.value;
+    chat.setChatDraft(key, "count #or");
+    chat.pickMention(key, "count #public.orders ", "#public.orders", orders);
+    const first = chat.sendChatMessage(key);
+    expect(streamAt(0).request.mentions).toEqual([{ text: "#public.orders", tables: [orders], more: false }]);
+    streamAt(0).emit({ type: "error", message: "overloaded", stopped: false });
+    streamAt(0).end();
+    await first;
+    expect(sessionOf(key).draft).toBe("count #public.orders");
+
+    chat.setChatDraft(key, "count #public.orders and #part");
+    const second = chat.sendChatMessage(key);
+    await vi.waitFor(() => expect(server.streams).toHaveLength(2));
+    expect(streamAt(1).request.mentions.map((mention) => mention.text)).toEqual(["#public.orders", "#part"]);
+    streamAt(1).end();
+    await second;
   });
 });

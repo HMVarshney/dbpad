@@ -1,67 +1,20 @@
-import { KeyRound, List, LoaderCircle, Send, Square, SquarePen, X } from "lucide-preact";
+import { KeyRound, List, LoaderCircle, SquarePen, X } from "lucide-preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import {
-  activeSession, canAnswer, chatList, chatListError, chatOpen, chatSessions, chatStatus, chatStatusError, chatView,
-  hasAnyChatKey, loadChatModels, loadChatStatus, openChat, removeChatKey, resumeLastChat, sendChatMessage, setChatDraft, startNewChat, stopChatTurn, stopUsingClaudeCode,
-  type ChatSession,
+  activeSession, chatList, chatListError, chatOpen, chatSessions, chatStatus, chatStatusError, chatView,
+  hasAnyChatKey, loadChatModels, loadChatStatus, openChat, removeChatKey, resumeLastChat, startNewChat, stopUsingClaudeCode,
 } from "../../state/chat";
 import { aiConnections } from "../../state/chatConsole";
 import { chatPanelWidth } from "../../state/layout";
 import { profiles } from "../../state/store";
 import { showButtonMenu } from "../explorer/ContextMenu";
-import { INPUT_CLASS } from "../formControls";
 import { ChatKeyForm } from "./ChatKeyForm";
 import { ChatList } from "./ChatList";
 import { ChatTurnView } from "./ChatTurnView";
-import { ModelSelect } from "./ModelSelect";
+import { Composer } from "./Composer";
 
 /** How close to the bottom still counts as following the answer. */
 const FOLLOW_DISTANCE = 48;
-
-function Composer({ session, onSend }: { session: ChatSession; onSend: () => void }) {
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => textareaRef.current?.focus(), [session.key]);
-  const send = () => {
-    if (session.phase !== "idle" || !canAnswer(session)) return;
-    onSend();
-    void sendChatMessage(session.key);
-  };
-  return (
-    <div class="space-y-1 border-t border-line p-2">
-      {session.errorMessage && session.load === "loaded" && <div class="text-[12px] text-danger" role="alert">{session.errorMessage}</div>}
-      <textarea
-        ref={textareaRef} rows={3} class={`${INPUT_CLASS} block resize-none`} placeholder="Ask about your data…"
-        aria-label="Message" data-testid="chat-input" value={session.draft}
-        onInput={(inputEvent) => setChatDraft(session.key, inputEvent.currentTarget.value)}
-        onKeyDown={(keyboardEvent) => {
-          if (keyboardEvent.key !== "Enter" || keyboardEvent.shiftKey) return;
-          // Enter that commits an input method composition (WebKit reports it as key code 229)
-          if (keyboardEvent.isComposing || keyboardEvent.keyCode === 229) return;
-          keyboardEvent.preventDefault();
-          send();
-        }}
-      />
-      <div class="flex items-start justify-between gap-2">
-        <ModelSelect session={session} />
-        {session.phase === "idle" ? (
-          <button
-            type="button" class="btn-primary" data-testid="chat-send" onClick={send}
-            disabled={!session.draft.trim() || session.load !== "loaded" || !canAnswer(session)}
-          >
-            <Send size={13} /> Send
-          </button>
-        ) : (
-          <button
-            type="button" class="btn-secondary" data-testid="chat-stop" disabled={session.phase === "stopping"}
-            onClick={() => void stopChatTurn(session.key)}
-          >
-            <Square size={13} /> {session.phase === "stopping" ? "Stopping…" : "Stop"}
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
 
 export function ChatPanel() {
   /** The provider whose key is being added or replaced from the menu. */
