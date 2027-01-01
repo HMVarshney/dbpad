@@ -4,6 +4,16 @@ What changed for people who use dbpad, newest version first. Add a line under "U
 
 ## Unreleased
 
+## 1.3.0 - 2027-01-02
+
+### Added
+
+- Turning on AI access with a read-only user on Postgres, ClickHouse or Redis asks the server what that user may change, and warns you when it can write. For S3 keys the form says that dbpad can't check them.
+
+### Changed
+
+- AI tools can read only the passwords AI access needs: the read-only user's, or the connection's own where you chose the same user.
+
 ## 1.2.0 - 2027-01-02
 
 ### Added

@@ -297,3 +297,11 @@ Hard-to-reverse decisions, oldest first. Append only; format and rules: the deci
 - **By:** user
 - **Replaces:** none
 - **Check:** `scripts/check-changelog.sh`
+
+## 2027-01-02 — dbpad-mcp can read only the passwords AI access needs
+- **Decision:** the AI tools get the keychain only through a filter: for connections with AI access on, the read-only user's password, or the connection's own where it has no read-only user and is not production. Everything else, the chat's API keys included, is refused. Turning on AI access with a new read-only user asks the server (Postgres, ClickHouse, Redis) what the user may change, and warns when it can write; the user may go on.
+- **Why:** the user wants AI tools never to get the real credentials. A mistake in the tools' code must not reach them, and a "read-only" user is often not one.
+- **Rejected:** requiring a read-only user for every connection (offered, the user did not take it, so dev and local may still use the connection's own); testing with a real write (could change data), so S3 keys are not checked and the form says so; Redis gets only write commands with an invalid argument, which change nothing.
+- **By:** user (the filter and the check); AI (the exception for dev and local, a warning instead of a refusal)
+- **Replaces:** none
+- **Check:** `internal/aitools/secrets_test.go`, `writerights_test.go` in `internal/source/pg`, `internal/source/ch` and `internal/source/redis`

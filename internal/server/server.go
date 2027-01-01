@@ -137,6 +137,7 @@ func New(config Config) http.Handler {
 	mux.HandleFunc("GET /api/profiles/{id}/password", apiServer.handleGetPassword)
 	mux.HandleFunc("PUT /api/profiles/{id}/read-only-password", apiServer.handleSetReadOnlyPassword)
 	mux.HandleFunc("PUT /api/profiles/{id}/ai-access", apiServer.handleSetAIAccess)
+	mux.HandleFunc("POST /api/profiles/{id}/ai-access/check", apiServer.handleCheckReadOnlyUser)
 	mux.HandleFunc("GET /api/ai-access", apiServer.handleAIAccess)
 	mux.HandleFunc("GET /api/chat", apiServer.handleChatStatus)
 	mux.HandleFunc("PUT /api/chat/key", apiServer.handleSetChatKey)

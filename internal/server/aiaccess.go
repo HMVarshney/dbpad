@@ -1,6 +1,9 @@
 package server
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"net/http"
 
 	"dbpad/internal/core"
@@ -102,6 +105,56 @@ func (apiServer *server) handleSetAIAccess(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+type readOnlyCheckResponse struct {
+	// Checked is false when there is no read-only user, or only a real write could tell (S3).
+	Checked bool `json:"checked"`
+	// CanChange names what the user may change; empty = it can only read.
+	CanChange []string `json:"canChange"`
+	// Message is why the check failed, wholly or in part.
+	Message string `json:"message,omitempty"`
+}
+
+// POST /api/profiles/{id}/ai-access/check asks the server what the saved read-only user may do; it never writes.
+func (apiServer *server) handleCheckReadOnlyUser(w http.ResponseWriter, r *http.Request) {
+	profile, found := apiServer.config.ProfileByID(r.PathValue("id"))
+	if !found {
+		writeError(w, http.StatusNotFound, "unknown profile: "+r.PathValue("id"))
+		return
+	}
+	response := readOnlyCheckResponse{CanChange: []string{}}
+	opener, supported := apiServer.config.Openers[profile.Kind]
+	if profile.ReadOnlyUser == "" || !supported || profile.Kind == core.KindS3 {
+		writeJSON(w, http.StatusOK, response)
+		return
+	}
+	checkCtx, cancelCheck := context.WithTimeout(r.Context(), testTimeout)
+	defer cancelCheck()
+	canChange, err := apiServer.writeRightsOfReadOnlyUser(checkCtx, opener, profile)
+	response.Checked, response.CanChange = err == nil, append(response.CanChange, canChange...)
+	if err != nil {
+		response.Message = err.Error()
+	}
+	writeJSON(w, http.StatusOK, response)
+}
+
+func (apiServer *server) writeRightsOfReadOnlyUser(ctx context.Context, opener core.Opener, profile core.Profile) ([]string, error) {
+	password, err := apiServer.config.Passwords.Password(core.ReadOnlyUserSecretID(profile.ID))
+	if err != nil {
+		return nil, fmt.Errorf("keychain: %w", err)
+	}
+	profile.User, profile.ReadOnly = profile.ReadOnlyUser, true // as AI tools connect
+	openedSource, err := opener(ctx, profile, password, "")
+	if err != nil {
+		return nil, err
+	}
+	defer openedSource.Close()
+	checkable, canCheck := openedSource.(core.WriteRightsSource)
+	if !canCheck {
+		return nil, errors.New("this kind of connection cannot be checked")
+	}
+	return checkable.WriteRights(ctx)
 }
 
 // GET /api/ai-access → { command, arguments }

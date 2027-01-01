@@ -29,6 +29,14 @@ Only the latest version gets security fixes.
   connection's message names the host, port and user. Statements run one at a time in server-enforced
   read-only mode, and known functions that reach outside the database are refused. That check is a backstop: a function
   your database user may call can still have side effects, so give AI access a user with SELECT rights only.
+- Of the saved passwords, `dbpad-mcp`'s code reads only those of connections with AI access on: the read-only user's, or the
+  connection's own where you let AI access use the same user (never on production). This limits dbpad, not other programs:
+  passwords are saved through macOS's `security` tool, so **any program running as you, including a coding agent with a
+  shell, may be able to read them**. Where that matters, save only a read-only login on this computer.
+- When you turn on AI access with a new read-only user, dbpad asks the server what that user may change, on Postgres in up to 50 databases it can open, and warns you if it can write or the check is incomplete. It does
+  not see functions that write, nor rights given later. On Redis it sends seven write
+  commands with an invalid argument, which Redis refuses before changing anything; it cannot see a user that may only run
+  other commands, such as `DEL`. S3 keys are not checked.
 - On S3, AI tools can only read, and only inside the connection's own bucket and folder, even when the login reaches more.
   On Redis they can list keys and read values; they cannot send commands, because `CONFIG GET` would show passwords.
 - AI tools can search the query history of connections with AI access on, including statements you ran yourself. dbpad

@@ -83,6 +83,13 @@ type VersionedSource interface {
 	VersionSupported() bool
 }
 
+// WriteRightsSource is optionally implemented by sources whose server can say what the connected user may change.
+type WriteRightsSource interface {
+	// WriteRights names each thing the user may change, for the user to read; empty without an error = it can only read.
+	// An error may come with rights: those were found before, or beside, what could not be checked.
+	WriteRights(ctx context.Context) ([]string, error)
+}
+
 // Opener opens a source for a profile. databaseOverride, when non-empty,
 // replaces the profile's default database.
 type Opener func(ctx context.Context, profile Profile, password string, databaseOverride string) (Source, error)

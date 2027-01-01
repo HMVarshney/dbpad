@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  aiAccessNeedsReadOnlyUser, chosenReadOnlyUser, describeSaveFailure, effectiveAiAccess, mcpSetupCommand, planSave, readOnlyPasswordChange, runSavePlan, aiAccessTexts, aiFieldsForKind,
-  type SaveStep,
+  aiAccessNeedsReadOnlyUser, chosenReadOnlyUser, describeSaveFailure, readOnlyUserNeedsCheck, effectiveAiAccess, mcpSetupCommand, planSave, readOnlyPasswordChange, runSavePlan, aiAccessTexts, aiFieldsForKind,
+  type SaveStep, readOnlyUserWarning,
 } from "./aiAccess";
 
-const personal = { isShared: false, savedAiAccess: false, wantedAiAccess: false, readOnlyPassword: undefined };
+const personal = { needsCheck: false, isShared: false, savedAiAccess: false, wantedAiAccess: false, readOnlyPassword: undefined };
 
 describe("the AI access switch", () => {
   it.each(["postgres", "clickhouse", "redis", "s3"] as const)("works for %s, and production needs a read-only user", (kind) => {
@@ -78,6 +78,7 @@ describe("wording per kind", () => {
     expect(aiAccessTexts("s3").userField).toBe("Read-only access key ID");
     expect(aiAccessTexts("s3").sameUserHint).toContain("inside this connection's folder");
     expect(aiAccessTexts("redis").userHint).toContain("ACL user");
+    expect(aiAccessTexts("s3").userHint).toContain("can't check");
     expect(describeSaveFailure({ savedSteps: ["saveProfile"], unsavedSteps: ["savePassword"] }, "locked", "s3"))
       .toBe("Saved: the connection. Not saved: the read-only secret access key. locked");
   });
@@ -90,6 +91,22 @@ describe("planSave", () => {
 
   it("turns access off first", () => {
     expect(planSave({ ...personal, savedAiAccess: true, readOnlyPassword: "" })).toEqual(["disableAccess", "saveProfile", "savePassword"]);
+  });
+
+  it("keeps access off until a changed user is checked", () => {
+    expect(planSave({ ...personal, savedAiAccess: true, wantedAiAccess: true, needsCheck: true })).toEqual(["disableAccess", "saveProfile", "enableAccess"]);
+    expect(planSave({ ...personal, savedAiAccess: true, wantedAiAccess: true })).toEqual(["saveProfile", "enableAccess"]);
+  });
+
+  it("checks a new user, password or server, and nothing without a read-only user", () => {
+    const stored = { host: "db", port: 5432, readOnlyUser: "reader" };
+    expect(readOnlyUserNeedsCheck(stored, stored, true, false)).toBe(false);
+    expect(readOnlyUserNeedsCheck(stored, stored, false, false)).toBe(true);
+    expect(readOnlyUserNeedsCheck(stored, stored, true, true)).toBe(true);
+    expect(readOnlyUserNeedsCheck({ ...stored, host: "other" }, stored, true, false)).toBe(true);
+    expect(readOnlyUserNeedsCheck({ ...stored, port: 5433 }, stored, true, false)).toBe(true);
+    expect(readOnlyUserNeedsCheck({ ...stored, readOnlyUser: "writer" }, stored, true, false)).toBe(true);
+    expect(readOnlyUserNeedsCheck({ ...stored, readOnlyUser: "" }, undefined, false, false)).toBe(false);
   });
 
   it("sends nothing about access that stays off", () => {
@@ -136,4 +153,13 @@ it("quotes the program path in the setup command", () => {
 it("names the team file in the setup command", () => {
   expect(mcpSetupCommand({ command: "/a/dbpad-mcp", arguments: ["-shared-profiles", "/team files/$x.yaml"] }))
     .toBe('claude mcp add dbpad -- "/a/dbpad-mcp" -shared-profiles "/team files/\\$x.yaml"');
+});
+
+describe("readOnlyUserWarning", () => {
+  it("names what the user can change, or why it could not be checked", () => {
+    expect(readOnlyUserWarning("reader", { checked: true, canChange: [] })).toBeUndefined();
+    expect(readOnlyUserWarning("reader", { checked: false, canChange: [] })).toBeUndefined();
+    expect(readOnlyUserWarning("writer", { checked: true, canChange: ["create tables in public"] })?.message).toContain("• create tables in public");
+    expect(readOnlyUserWarning("reader", { checked: false, canChange: [], message: "timeout" })?.message).toContain("timeout");
+  });
 });

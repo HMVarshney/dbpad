@@ -39,6 +39,7 @@
 - Chats are saved in the local SQLite store until the user deletes them, and deleting overwrites them; each chat uses the provider and model the user picks, and each turn keeps its provider's format. (2027-01-01)
 - The chat can also run the user's own installed Claude Code, off until turned on: dbpad never touches its login, gives it only `dbpad-mcp`'s tools, and keeps the chat itself. (2027-01-01)
 - AI statements are single reading statements run through `QueryGuard`, as the connection's read-only user (required on prod; dev and local may use the connection's own user), and recorded in the history. (2027-01-01)
+- `dbpad-mcp` reads only the passwords of connections with AI access on: the read-only user's, or the connection's own outside production when it has none. A read-only user that can write is warned about, not refused. (2027-01-02)
 - AI tools on Redis list keys and read one key at a time, never run commands; on S3 they only read, inside the connection's own bucket and folder; the read-only user is a Redis ACL user or an S3 access key. (2027-01-01)
 - AI tools can search the query history of connections with AI access on, the user's own runs included, never results; statements that could contain a password or key are left out. (2027-01-01)
 - AI tools list tables only within one named database, live, without touching the explorer's cache. (2027-01-01)

@@ -151,6 +151,13 @@ http.createServer(async (request, response) => {
     response.writeHead(204);
     return response.end();
   }
+  // a read-only user with "writer" in its name can write, one with "unreachable" fails the check
+  const checkMatch = /^\/api\/profiles\/([^/]+)\/ai-access\/check$/.exec(url.pathname);
+  if (checkMatch && request.method === "POST") {
+    const readOnlyUser = profiles.find((candidate) => candidate.id === decodeURIComponent(checkMatch[1]))?.readOnlyUser ?? "";
+    if (readOnlyUser.includes("unreachable")) return sendJson(response, 200, { checked: false, canChange: [], message: "connection refused (mock)" });
+    return sendJson(response, 200, { checked: readOnlyUser !== "", canChange: readOnlyUser.includes("writer") ? ["the data of public.orders, public.users and 12 more", "create tables in public"] : [] });
+  }
   if (["/api/profiles", "/api/profiles/test"].includes(url.pathname) || /^\/api\/profiles\/[^/]+$/.test(url.pathname)) {
     if (["POST", "PUT"].includes(request.method) && body.readOnlyUser !== undefined && !supportsAiAccess(body.kind)) {
       return sendJson(response, 400, { message: "this kind of connection has no read-only user" });

@@ -1,11 +1,12 @@
 import { defaultPort, parseConnectionUrl } from "./connectionUrl";
 import { useRef, useState } from "preact/hooks";
-import { fetchProfilePassword, setAiAccess, setReadOnlyPassword } from "../api";
+import { checkReadOnlyUser, fetchProfilePassword, setAiAccess, setReadOnlyPassword } from "../api";
 import { copyConnectionUrl } from "../state/explorer";
 import {
-  aiAccessNeedsReadOnlyUser, aiAccessTexts, aiFieldsForKind, chosenReadOnlyUser, describeSaveFailure, effectiveAiAccess, planSave, readOnlyPasswordChange,
+  aiAccessNeedsReadOnlyUser, aiAccessTexts, aiFieldsForKind, chosenReadOnlyUser, describeSaveFailure, effectiveAiAccess, planSave, readOnlyPasswordChange, readOnlyUserNeedsCheck, readOnlyUserWarning,
   runSavePlan, type SaveStep,
 } from "../state/aiAccess";
+import { confirmDialog } from "../state/dialogs";
 import { AiAccessSection } from "./AiAccessSection";
 import { AlertTriangle, Check, CircleCheck, CircleX, Eye, EyeOff, Link2, Loader2, X } from "lucide-preact";
 import { connectionSectionOf } from "./explorer/flatten";
@@ -281,6 +282,13 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
       currentState = nextState;
       setSavedState(nextState);
     };
+    const readOnlyUser = chosenReadOnlyUser(valuesToSave);
+    const { host, port } = buildSubmission(valuesToSave, isEditing);
+    const needsCheck = readOnlyUserNeedsCheck(
+      { host, port, readOnlyUser },
+      storedProfileOfKind && { host: storedProfileOfKind.host, port: storedProfileOfKind.port, readOnlyUser: storedReadOnlyUser },
+      savedState?.aiAccess ?? false, passwordChange !== undefined,
+    );
     const savedConnection = (): SavedState => {
       if (!currentState) throw new Error("the connection is not saved yet");
       return currentState;
@@ -306,6 +314,12 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
         setFormValues((previousValues) => ({ ...previousValues, readOnlyPassword: "", removeReadOnlyPassword: false }));
       } else if (step === "disableAccess" || step === "enableAccess") {
         const enabled = step === "enableAccess";
+        if (enabled && needsCheck) {
+          const warning = readOnlyUserWarning(readOnlyUser, await checkReadOnlyUser(savedConnection().profileId));
+          if (warning && !(await confirmDialog({ ...warning, confirmLabel: "Turn on anyway", cancelLabel: "Keep AI access off", destructive: true }))) {
+            throw new Error("AI access is off until you choose another read-only user.");
+          }
+        }
         await setAiAccess(savedConnection().profileId, enabled);
         remember({ ...savedConnection(), aiAccess: enabled });
       }
@@ -315,6 +329,7 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
       savedAiAccess: savedState?.aiAccess ?? false,
       wantedAiAccess,
       readOnlyPassword: passwordChange,
+      needsCheck,
     }), performStep);
     let failureMessage = outcome.unsavedSteps.length > 0 ? describeSaveFailure(outcome, describeError(outcome.failure), formValues.kind) : "";
     if (outcome.savedSteps.length > 0) {

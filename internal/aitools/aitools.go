@@ -59,8 +59,9 @@ type RunHistory interface {
 
 // Config wires a Service.
 type Config struct {
-	Registry  ProfileRegistry
-	Settings  SettingsReader
+	Registry ProfileRegistry
+	Settings SettingsReader
+	// Passwords is the keychain; the service reads only what allowedSecrets lets through.
 	Passwords core.SecretStore
 	History   RunHistory
 	Openers   map[core.Kind]core.Opener
@@ -89,6 +90,7 @@ func New(config Config) *Service {
 	if config.MaxResultBytes <= 0 {
 		config.MaxResultBytes = defaultMaxResultBytes
 	}
+	config.Passwords = allowedSecrets{keychain: config.Passwords, registry: config.Registry, settings: config.Settings}
 	service := &Service{config: config, callSlots: make(chan struct{}, maxConcurrentCalls), connectedAs: map[string]credentials{}}
 	// No metadata store: the app's cached listings belong to the main user, who may see more than the read-only one.
 	service.manager = core.NewManager(config.Openers, readOnlySecrets{service}, service.readOnlyProfile)

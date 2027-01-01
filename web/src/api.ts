@@ -1,4 +1,4 @@
-import type { AiAccessProgram } from "./state/aiAccess";
+import type { AiAccessProgram, ReadOnlyCheck } from "./state/aiAccess";
 import type {
   ActivityEntry, ConnectionTestResult, ConsoleConflict, ConsoleDocument, ConsoleInfo, DatabasesResult, EditRequest, ForeignKeys, EditResult, EditTarget, HistoryEntry, Kind, ObjectDefinition,
   ObjectDescription, ObjectKind, ObjectRef, ObjectsResult, Profile, ProfileSubmission, ReadEstimate, RunRequest, SchemasResult, SearchResult,
@@ -65,6 +65,11 @@ export function setReadOnlyPassword(profileId: string, password: string): Promis
 
 export function setAiAccess(profileId: string, enabled: boolean): Promise<void> {
   return requestJson("PUT", `api/profiles/${encodeURIComponent(profileId)}/ai-access`, { enabled });
+}
+
+/** Asks the server what the saved read-only user may change; `checked` is false where that cannot be asked. */
+export function checkReadOnlyUser(profileId: string): Promise<ReadOnlyCheck> {
+  return requestJson("POST", `api/profiles/${encodeURIComponent(profileId)}/ai-access/check`, {});
 }
 
 export function fetchAiAccessProgram(): Promise<AiAccessProgram> {

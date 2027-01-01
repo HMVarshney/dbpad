@@ -73,12 +73,30 @@ export interface SavePlanInput {
   wantedAiAccess: boolean;
   /** undefined = leave the saved read-only password alone, "" = delete it. */
   readOnlyPassword: string | undefined;
+  /** See readOnlyUserNeedsCheck. */
+  needsCheck: boolean;
+}
+
+export interface ConnectionTarget {
+  host: string;
+  port: number;
+  readOnlyUser: string;
+}
+
+/** Whether the server must be asked about the read-only user: it, its password or its server is new, or access was off. */
+export function readOnlyUserNeedsCheck(
+  target: ConnectionTarget, stored: ConnectionTarget | undefined, savedAiAccess: boolean, passwordChanged: boolean,
+): boolean {
+  if (target.readOnlyUser === "") return false;
+  return !savedAiAccess || passwordChanged || !stored
+    || target.readOnlyUser !== stored.readOnlyUser || target.host !== stored.host || target.port !== stored.port;
 }
 
 /** Access is turned off before anything else changes, and turned on only after everything it relies on is saved. */
 export function planSave(input: SavePlanInput): SaveStep[] {
   const steps: SaveStep[] = [];
-  if (input.savedAiAccess && !input.wantedAiAccess) steps.push("disableAccess");
+  // an unchecked user must not be in use while the question about it is open
+  if (input.savedAiAccess && (!input.wantedAiAccess || input.needsCheck)) steps.push("disableAccess");
   if (!input.isShared) steps.push("saveProfile");
   if (input.readOnlyPassword !== undefined) steps.push("savePassword");
   if (input.wantedAiAccess) steps.push("enableAccess");
@@ -102,6 +120,31 @@ export async function runSavePlan(steps: readonly SaveStep[], performStep: (step
     }
   }
   return { savedSteps: [...steps], unsavedSteps: [] };
+}
+
+/** What the server says about the read-only user. */
+export interface ReadOnlyCheck {
+  checked: boolean;
+  canChange: string[];
+  /** Why the check failed; absent or "" when it did not. */
+  message?: string;
+}
+
+/** What to ask before AI access is turned on with this user; undefined = nothing to warn about. */
+export function readOnlyUserWarning(readOnlyUser: string, check: ReadOnlyCheck): { title: string; message: string } | undefined {
+  if (check.canChange.length > 0) {
+    return {
+      title: "This user can write",
+      message: `“${readOnlyUser}” is not read-only. It can change:\n${check.canChange.map((right) => `• ${right}`).join("\n")}\n${check.message ? `\nNot everything could be checked: ${check.message}\n` : ""}\ndbpad still allows only reading statements, but the database itself would not stop a write.`,
+    };
+  }
+  if (check.message) {
+    return {
+      title: "Could not check this user",
+      message: `dbpad could not check that “${readOnlyUser}” is read-only: ${check.message}`,
+    };
+  }
+  return undefined;
 }
 
 const STEP_NAMES: Record<SaveStep, string> = {
@@ -184,7 +227,7 @@ const KIND_TEXTS: Record<Kind, AiAccessTexts> = {
     userField: "Read-only access key ID",
     passwordField: "Read-only secret access key",
     passwordName: "the read-only secret access key",
-    userHint: "An access key that can only read; AI access signs in with it.",
+    userHint: "An access key that can only read; AI access signs in with it. dbpad can't check that this key is read-only.",
     productionHint: "Production connections need one; if your own key is already read-only, enter the same one.",
     teamFileBlocks: "A production connection needs a read-only key, and the team file sets none.",
     needsUser: "Enter a read-only access key ID for AI access, or turn AI access off.",

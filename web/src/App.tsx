@@ -91,7 +91,6 @@ export function App() {
       )}
       <ChatToggle />
       {activityDialog.value && <ActivityDialog key={activityDialog.value.profileId} profileId={activityDialog.value.profileId} />}
-      <AppDialog />
       <ConsolePicker />
       <RenameConsoleDialog />
       {restoreDialog.value && <RestoreDialog key={`${restoreDialog.value.profileId}/${restoreDialog.value.database}`} {...restoreDialog.value} />}
@@ -102,6 +101,8 @@ export function App() {
       {importUrlsOpen.value && <ImportUrlsDialog />}
       <JobPanel />
       {connectionForm.value &&<ConnectionForm request={connectionForm.value} onClose={() => { connectionForm.value = null; }} />}
+      {/* last, so a question asked by a form is on top of it */}
+      <AppDialog />
     </div>
   );
 }
