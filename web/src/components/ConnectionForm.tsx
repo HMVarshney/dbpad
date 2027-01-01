@@ -3,14 +3,14 @@ import { useRef, useState } from "preact/hooks";
 import { checkReadOnlyUser, fetchProfilePassword, setAiAccess, setReadOnlyPassword } from "../api";
 import { copyConnectionUrl } from "../state/explorer";
 import {
-  aiAccessNeedsReadOnlyUser, aiAccessTexts, aiFieldsForKind, chosenReadOnlyUser, describeSaveFailure, effectiveAiAccess, planSave, readOnlyPasswordChange, readOnlyUserNeedsCheck, readOnlyUserWarning,
+  aiAccessNeedsReadOnlyUser, aiAccessTexts, aiFieldsForKind, describeReadOnlyTest, chosenReadOnlyUser, describeSaveFailure, effectiveAiAccess, planSave, readOnlyPasswordChange, readOnlyUserNeedsCheck, readOnlyUserWarning,
   runSavePlan, type SaveStep,
 } from "../state/aiAccess";
 import { confirmDialog } from "../state/dialogs";
 import { AiAccessSection } from "./AiAccessSection";
 import { AlertTriangle, Check, CircleCheck, CircleX, Eye, EyeOff, Link2, Loader2, X } from "lucide-preact";
 import { connectionSectionOf } from "./explorer/flatten";
-import type { ConnectionEnvironment, ConnectionTestResult, Profile, ProfileInput, ProfileSubmission, S3Engine } from "../types";
+import type { ConnectionEnvironment, ConnectionTestResult, TestSubmission, Profile, ProfileInput, ProfileSubmission, S3Engine } from "../types";
 import {
   createConnection, importUrlsOpen, openFirstConsole, reloadProfiles, testConnection, updateConnection, type ConnectionFormRequest,
 } from "../state/profiles";
@@ -130,6 +130,20 @@ function buildSubmission(formValues: FormValues, isEditing: boolean): ProfileSub
   return profileInput;
 }
 
+function TestLine(props: { state: "running" | "connected" | "failed"; text: string; warning?: string; testId: string }) {
+  const colours = { running: "bg-bg-3/60 text-fg-muted", connected: "bg-success/10 text-success", failed: "bg-danger/10 text-danger" };
+  const Icon = { running: Loader2, connected: CircleCheck, failed: CircleX }[props.state];
+  return (
+    <div class={`mt-3 flex items-start gap-2 rounded-lg px-3 py-2 ${colours[props.state]}`} role="status" data-testid={props.testId}>
+      <Icon size={15} class={`mt-0.5 shrink-0 ${props.state === "running" ? "animate-spin" : ""}`} />
+      <div class="max-h-24 min-w-0 flex-1 select-text overflow-auto break-words">
+        {props.text}
+        {props.warning && <p class="m-0 mt-1 text-warning" data-testid="test-warning">{props.warning}</p>}
+      </div>
+    </div>
+  );
+}
+
 /** What the server holds for the connection in the form; moves forward as the steps of a save succeed. */
 interface SavedState {
   profileId: string;
@@ -164,6 +178,7 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
   const [testing, setTesting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [testResult, setTestResult] = useState<ConnectionTestResult | null>(null);
+  const [readOnlyTestResult, setReadOnlyTestResult] = useState<ConnectionTestResult | null>(null);
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [copied, setCopied] = useState(false);
   const [urlProblem, setUrlProblem] = useState("");
@@ -353,14 +368,27 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
     setTesting(true);
     setErrorMessage("");
     setTestResult(null);
-    try {
-      const testSubmission = { ...buildSubmission(formValues, isEditing), ...(editedProfile ? { id: editedProfile.id } : {}) };
-      setTestResult(await testConnection(testSubmission));
-    } catch (requestError) {
-      setTestResult({ ok: false, message: describeError(requestError) });
-    } finally {
-      setTesting(false);
-    }
+    setReadOnlyTestResult(null);
+    const savedId = editedProfile ? { id: editedProfile.id } : {};
+    const runOneTest = (testSubmission: TestSubmission): Promise<ConnectionTestResult> =>
+      testConnection(testSubmission).catch((requestError: unknown) => ({ ok: false, message: describeError(requestError) }));
+    const readOnlyUser = chosenReadOnlyUser(formValues);
+    const typedReadOnlyPassword = readOnlyPasswordChange({
+      ...formValues, readOnlyUser, isShared: isReadOnlyView,
+      hasSavedPassword: savedState?.hasReadOnlyPassword ?? false, savedKind: savedState?.readOnlyPasswordKind,
+    });
+    const [mainResult, readOnlyResult] = await Promise.all([
+      runOneTest({ ...buildSubmission(formValues, isEditing), ...savedId }),
+      formValues.aiAccess && readOnlyUser !== ""
+        ? runOneTest({
+          ...buildInput(formValues), ...savedId, asReadOnlyUser: true,
+          ...(typedReadOnlyPassword === undefined ? {} : { password: typedReadOnlyPassword }),
+        })
+        : null,
+    ]);
+    setTestResult(mainResult);
+    setReadOnlyTestResult(readOnlyResult);
+    setTesting(false);
   };
 
   const title = isReadOnlyView
@@ -374,7 +402,7 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
         onSubmit={(submitEvent) => { submitEvent.preventDefault(); void save(); }}
       >
         {/* only the fields scroll, so Save stays reachable */}
-        <div class={`-mx-1 flex min-w-0 flex-col gap-4 overflow-y-auto px-1 pb-1 ${testing || testResult || errorMessage ? "max-h-[calc(100vh-310px)]" : "max-h-[calc(100vh-190px)]"}`}>
+        <div class={`-mx-1 flex min-w-0 flex-col gap-4 overflow-y-auto px-1 pb-1 ${readOnlyTestResult && !testing ? "max-h-[calc(100vh-380px)]" : testing || testResult || errorMessage ? "max-h-[calc(100vh-310px)]" : "max-h-[calc(100vh-190px)]"}`}>
         {/* not around AI access: a team connection's password and switch stay usable */}
         <fieldset disabled={isReadOnlyView || saving} class="flex min-w-0 shrink-0 flex-col gap-4">
           <div class="grid grid-cols-4 gap-2.5" role="radiogroup" aria-label="Database">
@@ -681,18 +709,19 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
         />
         </div>
 
-        {(testing || testResult) && (
-          <div
-            class={`mt-3 flex items-start gap-2 rounded-lg px-3 py-2 ${testing ? "bg-bg-3/60 text-fg-muted" : testResult?.ok ? "bg-success/10 text-success" : "bg-danger/10 text-danger"}`}
-            role="status" data-testid="test-result"
-          >
-            {testing ? <Loader2 size={15} class="mt-0.5 shrink-0 animate-spin" />
-              : testResult?.ok ? <CircleCheck size={15} class="mt-0.5 shrink-0" /> : <CircleX size={15} class="mt-0.5 shrink-0" />}
-            <div class="max-h-24 min-w-0 flex-1 select-text overflow-auto break-words">
-              {testing ? "Connecting…" : testResult?.ok ? `Connected in ${testResult.latencyMs} ms · ${testResult.serverVersion}` : testResult?.message}
-              {!testing && testResult?.ok && testResult.warning && <p class="m-0 mt-1 text-warning" data-testid="test-warning">{testResult.warning}</p>}
-            </div>
-          </div>
+        {testing && <TestLine state="running" text="Connecting…" testId="test-result" />}
+        {!testing && testResult && (
+          <TestLine
+            state={testResult.ok ? "connected" : "failed"} testId="test-result" warning={testResult.ok ? testResult.warning : undefined}
+            text={`${readOnlyTestResult ? "Main user: " : ""}${testResult.ok
+              ? `${readOnlyTestResult ? "connected" : "Connected"} in ${testResult.latencyMs} ms · ${testResult.serverVersion}` : testResult.message}`}
+          />
+        )}
+        {!testing && readOnlyTestResult && (
+          <TestLine
+            state={readOnlyTestResult.ok ? "connected" : "failed"} testId="read-only-test-result"
+            {...describeReadOnlyTest(formValues.kind, readOnlyTestResult)}
+          />
         )}
         {errorMessage && <p class="m-0 mt-3 text-danger" role="alert" data-testid="form-error">{errorMessage}</p>}
 

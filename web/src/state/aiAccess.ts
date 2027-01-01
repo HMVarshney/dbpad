@@ -1,5 +1,5 @@
 /** AI access (the dbpad-mcp program): when the switch is allowed and which requests a save sends, in which order. */
-import type { Kind } from "../types";
+import type { ConnectionTestResult, Kind } from "../types";
 
 export interface AiAccessSettings {
   kind: Kind;
@@ -128,6 +128,18 @@ export interface ReadOnlyCheck {
   canChange: string[];
   /** Why the check failed; absent or "" when it did not. */
   message?: string;
+}
+
+/** The lines under "Test connection" for the read-only user. */
+export function describeReadOnlyTest(kind: Kind, result: ConnectionTestResult): { text: string; warning?: string } {
+  const label = aiAccessTexts(kind).readOnlyLabel;
+  if (!result.ok) return { text: `${label}: ${result.message}` };
+  const connected = `${label}: connected in ${result.latencyMs} ms`;
+  const check = result.readOnlyCheck;
+  if (!check) return { text: connected, warning: "dbpad can't check that it is read-only." };
+  const incomplete = check.message ? `Could not check everything: ${check.message}` : "";
+  if (check.canChange.length > 0) return { text: connected, warning: `It can write: ${[...check.canChange, incomplete].filter(Boolean).join("; ")}` };
+  return check.checked ? { text: `${connected} · can only read` } : { text: connected, warning: incomplete };
 }
 
 /** What to ask before AI access is turned on with this user; undefined = nothing to warn about. */

@@ -139,13 +139,19 @@ func (apiServer *server) handleCheckReadOnlyUser(w http.ResponseWriter, r *http.
 	writeJSON(w, http.StatusOK, response)
 }
 
+// asReadOnlyUser is the profile as AI tools connect with its read-only user.
+func asReadOnlyUser(profile core.Profile) core.Profile {
+	profile.User, profile.ReadOnly = profile.ReadOnlyUser, true
+	profile.AWSProfile = "" // on S3 the read-only user is an access key, used instead of the AWS login
+	return profile
+}
+
 func (apiServer *server) writeRightsOfReadOnlyUser(ctx context.Context, opener core.Opener, profile core.Profile) ([]string, error) {
 	password, err := apiServer.config.Passwords.Password(core.ReadOnlyUserSecretID(profile.ID))
 	if err != nil {
 		return nil, fmt.Errorf("keychain: %w", err)
 	}
-	profile.User, profile.ReadOnly = profile.ReadOnlyUser, true // as AI tools connect
-	openedSource, err := opener(ctx, profile, password, "")
+	openedSource, err := opener(ctx, asReadOnlyUser(profile), password, "")
 	if err != nil {
 		return nil, err
 	}

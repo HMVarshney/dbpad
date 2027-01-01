@@ -217,6 +217,14 @@ type testResponse struct {
 	LatencyMs     int64  `json:"latencyMs"`
 	Warning       string `json:"warning,omitempty"`
 	Message       string `json:"message,omitempty"`
+	// ReadOnlyCheck is what the read-only user may change; absent when another user was tested, or on S3.
+	ReadOnlyCheck *readOnlyCheckResponse `json:"readOnlyCheck,omitempty"`
+}
+
+// testRequest tests the main user, or with AsReadOnlyUser the read-only one; Password is the tested user's.
+type testRequest struct {
+	profileRequest
+	AsReadOnlyUser bool `json:"asReadOnlyUser"`
 }
 
 // versionSink keeps the first cell of the first row.
@@ -231,7 +239,7 @@ func (sink *versionSink) Rows(rowBatch [][]any) error {
 }
 
 func (apiServer *server) handleTestProfile(w http.ResponseWriter, r *http.Request) {
-	var request profileRequest
+	var request testRequest
 	if !decodeBody(w, r, &request) {
 		return
 	}
@@ -244,19 +252,26 @@ func (apiServer *server) handleTestProfile(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusBadRequest, "no module for kind "+string(request.Kind))
 		return
 	}
+	profile, secretID := request.Input.ToProfile(request.ID, "personal"), request.ID
+	if request.AsReadOnlyUser {
+		if profile.ReadOnlyUser == "" {
+			writeError(w, http.StatusBadRequest, "no read-only user to test")
+			return
+		}
+		profile, secretID = asReadOnlyUser(profile), core.ReadOnlyUserSecretID(request.ID)
+	}
 	password := ""
 	switch {
 	case request.Password != nil:
 		password = *request.Password
 	case request.ID != "":
-		storedPassword, err := apiServer.config.Passwords.Password(request.ID)
+		storedPassword, err := apiServer.config.Passwords.Password(secretID)
 		if err != nil {
 			writeJSON(w, http.StatusOK, testResponse{Message: "keychain: " + err.Error()})
 			return
 		}
 		password = storedPassword
 	}
-	profile := request.Input.ToProfile(request.ID, "personal")
 
 	testCtx, cancelTest := context.WithTimeout(r.Context(), testTimeout)
 	defer cancelTest()
@@ -282,6 +297,13 @@ func (apiServer *server) handleTestProfile(w http.ResponseWriter, r *http.Reques
 			_, _ = session.Query(testCtx, core.QueryRequest{QueryID: "dbpad-test-version", SQL: "select version()", RowCap: 1}, versionResult)
 			response.ServerVersion = versionResult.firstCell
 			_ = session.Close()
+		}
+	}
+	if checkable, canCheck := openedSource.(core.WriteRightsSource); canCheck && request.AsReadOnlyUser {
+		canChange, err := checkable.WriteRights(testCtx)
+		response.ReadOnlyCheck = &readOnlyCheckResponse{Checked: err == nil, CanChange: append([]string{}, canChange...)}
+		if err != nil {
+			response.ReadOnlyCheck.Message = err.Error()
 		}
 	}
 	writeJSON(w, http.StatusOK, response)

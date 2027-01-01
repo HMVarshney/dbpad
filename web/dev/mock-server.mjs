@@ -185,6 +185,10 @@ http.createServer(async (request, response) => {
   if (await handleExplorerRequest(request, response, url, body, profiles, sendJson)) return;
   if (/^\/api\/profiles\/[^/]+\/estimate$/.test(url.pathname)) return sendJson(response, 200, estimateFor(body.sql));
   if (url.pathname === "/api/profiles/test" && request.method === "POST") {
+    if (body.asReadOnlyUser) {
+      if (body.password === "wrong") return sendJson(response, 200, { ok: false, message: "password authentication failed (mock)" });
+      return sendJson(response, 200, { ok: true, serverVersion: "", latencyMs: 9, ...(body.kind === "s3" ? {} : { readOnlyCheck: { checked: true, canChange: body.readOnlyUser.includes("writer") ? ["the data of public.orders (database shop)"] : [] } }) });
+    }
     if (body.host === "127.0.0.1") return sendJson(response, 200, { ok: true, serverVersion: body.kind === "clickhouse" ? "24.3.1" : body.kind === "redis" ? "7.2.4" : "16.2", latencyMs: 12, ...(body.kind === "clickhouse" ? { warning: "ClickHouse 24.3.1: dbpad targets 25.8" } : {}) });
     return sendJson(response, 200, { ok: false, message: "connection refused" });
   }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  aiAccessNeedsReadOnlyUser, chosenReadOnlyUser, describeSaveFailure, readOnlyUserNeedsCheck, effectiveAiAccess, mcpSetupCommand, planSave, readOnlyPasswordChange, runSavePlan, aiAccessTexts, aiFieldsForKind,
+  aiAccessNeedsReadOnlyUser, chosenReadOnlyUser, describeSaveFailure, readOnlyUserNeedsCheck, effectiveAiAccess, mcpSetupCommand, planSave, readOnlyPasswordChange, runSavePlan, aiAccessTexts, aiFieldsForKind, describeReadOnlyTest,
   type SaveStep, readOnlyUserWarning,
 } from "./aiAccess";
 
@@ -161,5 +161,16 @@ describe("readOnlyUserWarning", () => {
     expect(readOnlyUserWarning("reader", { checked: false, canChange: [] })).toBeUndefined();
     expect(readOnlyUserWarning("writer", { checked: true, canChange: ["create tables in public"] })?.message).toContain("• create tables in public");
     expect(readOnlyUserWarning("reader", { checked: false, canChange: [], message: "timeout" })?.message).toContain("timeout");
+  });
+});
+
+describe("describeReadOnlyTest", () => {
+  const connected = { ok: true as const, serverVersion: "16", latencyMs: 9 };
+  it("says whether the user connects and can only read", () => {
+    expect(describeReadOnlyTest("postgres", { ok: false, message: "wrong password" })).toEqual({ text: "Read-only user: wrong password" });
+    expect(describeReadOnlyTest("postgres", { ...connected, readOnlyCheck: { checked: true, canChange: [] } })).toEqual({ text: "Read-only user: connected in 9 ms · can only read" });
+    expect(describeReadOnlyTest("redis", { ...connected, readOnlyCheck: { checked: true, canChange: ["a", "b"] } }).warning).toBe("It can write: a; b");
+    expect(describeReadOnlyTest("postgres", { ...connected, readOnlyCheck: { checked: false, canChange: [], message: "timeout" } }).warning).toContain("timeout");
+    expect(describeReadOnlyTest("s3", connected).warning).toContain("can't check");
   });
 });

@@ -4,6 +4,10 @@ What changed for people who use dbpad, newest version first. Add a line under "U
 
 ## Unreleased
 
+### Added
+
+- Test connection also tries the read-only user of AI access, and says whether it can only read.
+
 ## 1.3.0 - 2027-01-02
 
 ### Added

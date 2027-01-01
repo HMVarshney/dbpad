@@ -1,3 +1,4 @@
+import type { ReadOnlyCheck } from "./state/aiAccess";
 /** Provider ids are opaque; `name` is what is shown. */
 export interface ChatProviderStatus {
   id: string;
@@ -130,10 +131,11 @@ export interface ProfileInput {
 
 /** password: omitted = keep the saved one, "" = delete it, a value = replace it. */
 export type ProfileSubmission = ProfileInput & { password?: string };
-export type TestSubmission = ProfileSubmission & { id?: string };
+/** asReadOnlyUser: log in as `readOnlyUser`; `password` is then that user's. */
+export type TestSubmission = ProfileSubmission & { id?: string; asReadOnlyUser?: boolean };
 
 export type ConnectionTestResult =
-  | { ok: true; serverVersion: string; latencyMs: number; warning?: string }
+  | { ok: true; serverVersion: string; latencyMs: number; warning?: string; readOnlyCheck?: ReadOnlyCheck }
   | { ok: false; message: string };
 
 export interface Column {
