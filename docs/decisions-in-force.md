@@ -11,6 +11,7 @@
 
 ## Publishing
 - Open source under Apache-2.0, bundle ID `tech.avinya.dbpad`; no company, customer or real infrastructure names in the repo; bundled licences ship in `THIRD_PARTY_NOTICES.txt`. (2026-12-23)
+- Every version has a section in `CHANGELOG.md`, written by hand for users; the builds stop without it. (2027-01-02)
 
 ## Structure
 - Dump restore/export runs external `psql`/`pg_restore`/`pg_dump` (password via `PGPASSWORD` only); `pg_dump` must be >= the server's major version. Result data export is done by dbpad, server-side, to a native-dialog file. (2026-12-19)

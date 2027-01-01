@@ -6,7 +6,7 @@ A light, native macOS client for **Postgres**, **ClickHouse**, **Redis** and **f
 
 - **Platform:** macOS 13 or later, Apple Silicon and Intel. A Windows 10/11 (x64) build can be made from the source but is untested so far; there is no Linux build.
 - **Databases:** Postgres, ClickHouse 25.8 (other versions may work but are not supported) and single-server Redis.
-- **Status:** early (1.0.x). It works against production databases every day, but expect rough edges.
+- **Status:** early (1.x); see the [changelog](CHANGELOG.md). It works against production databases every day, but expect rough edges.
 
 ## Features
 
@@ -23,7 +23,7 @@ A light, native macOS client for **Postgres**, **ClickHouse**, **Redis** and **f
 - **Redis** (single server): databases and keys grouped by `:` prefix (listed with `SCAN`, never `KEYS`), key pattern search, key tabs per type (string, hash, list, set, sorted set, stream) with TTL, memory and encoding, edits previewed as the exact commands, and a Redis console (Cmd+Enter runs the current line).
 - **S3** (read-only): browse a bucket's folders and files, open a Parquet, CSV, TSV or JSON file (or a whole folder of them) as one table (folders like `dt=2026-01-01` become columns), filter and sort it like any table, and run SQL over files in a console. CSV, TSV and JSON may be `.gz` or `.zst` compressed. Text files, logs and images open in a read-only preview. DuckDB runs the statements; credentials come from your AWS login, a named AWS profile or an access key.
 - **AI access** (off by default): `dbpad-mcp` lets Claude Code and other MCP clients read the Postgres, ClickHouse, Redis and S3 connections you choose. See [AI access](#ai-access).
-- **Chat**: ask questions in plain language; a Claude or OpenAI model finds the tables, keys and files and reads them across the connections you opened to AI, and shows every statement. Needs your own Anthropic or OpenAI API key.
+- **Chat**: ask questions in plain language; a Claude or OpenAI model finds the tables, keys and files and reads them across the connections you opened to AI, and shows every statement. Uses the Claude Code installed on your computer, or your own Anthropic or OpenAI API key.
 - **Safety for production**: connections marked prod are read-only by default, ClickHouse statements that change data are shown and confirmed first, committing edits on prod requires typing the table name, restoring a dump into prod requires typing the database name. Redis: read-only connections run only read commands; `FLUSHALL`, `FLUSHDB`, `KEYS`, `CONFIG SET` and similar need the connection name typed, and prod key edits need the key name typed.
 
 ![The report after running many statements](docs/images/run-report.png)
@@ -48,7 +48,7 @@ scripts/build-app.sh          # -> build/darwin/dbpad.app (universal: Apple Sili
 scripts/package-dmg.sh        # -> dist/dbpad-<version>.dmg
 ```
 
-The version comes from `VERSION`. `DBPAD_ARCHS=arm64` builds a faster single-architecture app for local use.
+The version comes from `VERSION`, and needs a section in `CHANGELOG.md`. `DBPAD_ARCHS=arm64` builds a faster single-architecture app for local use.
 
 ### Signing and notarization (no warnings on other Macs)
 

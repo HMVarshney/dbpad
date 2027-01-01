@@ -289,3 +289,11 @@ Hard-to-reverse decisions, oldest first. Append only; format and rules: the deci
 - **By:** user (Claude Code in the chat); AI (isolation, no sessions, off by default), told to the user before building
 - **Replaces:** none (extends "2027-01-01 — The chat can also use OpenAI")
 - **Check:** `internal/aichat/claudecode_test.go`
+
+## 2027-01-02 — A hand-written changelog, checked by the build
+- **Decision:** `CHANGELOG.md` has a section for every version, written for users. Changes are collected under "Unreleased", and a version bump turns that into the new section. The Mac and Windows builds stop when the version in `VERSION` has no entries.
+- **Why:** versions had no record of what changed, and 1.1.0 and 1.2.0 had no tag or release.
+- **Rejected:** generating it from commit messages (too short to tell a user anything).
+- **By:** user
+- **Replaces:** none
+- **Check:** `scripts/check-changelog.sh`

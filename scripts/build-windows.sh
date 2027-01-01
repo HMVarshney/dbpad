@@ -12,6 +12,7 @@ appVersion="$(tr -d '[:space:]' < VERSION)"
 resourceObject="cmd/dbpad/resources_windows_amd64.syso" # go links every .syso of the package; never committed
 trap 'rm -f "$resourceObject"' EXIT
 
+scripts/check-changelog.sh
 pnpm --dir web build
 rm -rf "$outputFolder" "$resourceFolder"
 mkdir -p "$outputFolder" "$resourceFolder"

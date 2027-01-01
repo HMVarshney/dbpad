@@ -11,6 +11,7 @@ bundlePath="build/darwin/dbpad.app"
 appVersion="$(tr -d '[:space:]' < VERSION)"
 buildArchitectures="${DBPAD_ARCHS:-arm64 amd64}"
 
+scripts/check-changelog.sh
 pnpm --dir web build
 rm -rf "$bundlePath"
 mkdir -p "$bundlePath/Contents/MacOS" "$bundlePath/Contents/Resources"
