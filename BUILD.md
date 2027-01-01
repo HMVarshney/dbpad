@@ -61,6 +61,6 @@ DBPAD_NOTARY_PROFILE=<profile> scripts/package-dmg.sh
 | Path | What |
 | --- | --- |
 | `web/dist/` | UI bundle (embedded into the Go binary) |
-| `build/darwin/dbpad.app` | the app |
+| `build/darwin/dbpad.app` | the app, with the AI access server in `Contents/MacOS/dbpad-mcp` |
 | `dist/dbpad-<version>.dmg` | the installer |
 | `build/windows/dbpad-<version>-windows-x64.zip` | the Windows app |

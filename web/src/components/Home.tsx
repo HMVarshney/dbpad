@@ -20,9 +20,9 @@ export function Home() {
   return (
     <div class="pane min-h-0 flex-1 overflow-auto" data-testid="home">
       <div class="mx-auto flex min-h-full max-w-[920px] flex-col justify-center gap-7 px-8 py-10">
-        <div class="flex items-center gap-5">
+        <div class="flex flex-wrap items-center gap-5">
           <LogoMark size={64} />
-          <div class="min-w-0 flex-1">
+          <div class="min-w-[180px] flex-1">
             <h1 class="m-0 text-[26px] font-semibold leading-tight tracking-tight">{isEmpty ? "Add your first connection" : "Where to?"}</h1>
             <p class="m-0 mt-1 text-[14px] text-fg-muted">
               {isEmpty ? `Postgres, ClickHouse and Redis. Passwords stay in your ${passwordStoreName}.` : "Pick a connection to open a console."}

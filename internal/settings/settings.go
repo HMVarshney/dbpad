@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 
 	"gopkg.in/yaml.v3"
@@ -17,6 +18,16 @@ type Settings struct {
 	// PostgresBinDir is a folder holding psql, pg_restore and pg_dump; it
 	// wins over every automatically found location.
 	PostgresBinDir string `yaml:"postgres_bin_dir,omitempty" json:"postgresBinDir"`
+	// AIAccess lists the IDs of the connections AI tools may query. It is here and not in the profile, so a shared team
+	// file cannot turn it on for someone.
+	AIAccess []string `yaml:"ai_access,omitempty" json:"-"`
+	// ChatClaudeCode lets the chat answer with the Claude Code installed on this computer.
+	ChatClaudeCode bool `yaml:"chat_claude_code,omitempty" json:"-"`
+}
+
+// AllowsAI reports whether AI tools may query the connection.
+func (current Settings) AllowsAI(profileID string) bool {
+	return slices.Contains(current.AIAccess, profileID)
 }
 
 // Store reads and atomically rewrites the settings file.
@@ -58,13 +69,33 @@ func (store *Store) SetPostgresBinDir(directory string) error {
 			return fmt.Errorf("%q is not a folder", directory)
 		}
 	}
+	return store.update(func(current *Settings) { current.PostgresBinDir = directory })
+}
+
+// SetAIAccess turns AI access to a connection on or off.
+func (store *Store) SetAIAccess(profileID string, allowed bool) error {
+	return store.update(func(current *Settings) {
+		current.AIAccess = slices.DeleteFunc(current.AIAccess, func(allowedID string) bool { return allowedID == profileID })
+		if allowed {
+			current.AIAccess = append(current.AIAccess, profileID)
+		}
+	})
+}
+
+// SetChatClaudeCode turns answering with the installed Claude Code on or off.
+func (store *Store) SetChatClaudeCode(enabled bool) error {
+	return store.update(func(current *Settings) { current.ChatClaudeCode = enabled })
+}
+
+// update changes the settings and rewrites the file atomically.
+func (store *Store) update(change func(current *Settings)) error {
 	store.mutex.Lock()
 	defer store.mutex.Unlock()
 	current, err := store.load()
 	if err != nil {
 		return err
 	}
-	current.PostgresBinDir = directory
+	change(&current)
 	content, err := yaml.Marshal(current)
 	if err != nil {
 		return err

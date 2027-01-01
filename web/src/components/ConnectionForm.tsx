@@ -1,12 +1,17 @@
 import { defaultPort, parseConnectionUrl } from "./connectionUrl";
-import { useState } from "preact/hooks";
-import { fetchProfilePassword } from "../api";
+import { useRef, useState } from "preact/hooks";
+import { fetchProfilePassword, setAiAccess, setReadOnlyPassword } from "../api";
 import { copyConnectionUrl } from "../state/explorer";
+import {
+  aiAccessNeedsReadOnlyUser, aiAccessTexts, aiFieldsForKind, chosenReadOnlyUser, describeSaveFailure, effectiveAiAccess, planSave, readOnlyPasswordChange,
+  runSavePlan, type SaveStep,
+} from "../state/aiAccess";
+import { AiAccessSection } from "./AiAccessSection";
 import { AlertTriangle, Check, CircleCheck, CircleX, Eye, EyeOff, Link2, Loader2, X } from "lucide-preact";
 import { connectionSectionOf } from "./explorer/flatten";
 import type { ConnectionEnvironment, ConnectionTestResult, Profile, ProfileInput, ProfileSubmission, S3Engine } from "../types";
 import {
-  createConnection, importUrlsOpen, testConnection, updateConnection, type ConnectionFormRequest,
+  createConnection, importUrlsOpen, openFirstConsole, reloadProfiles, testConnection, updateConnection, type ConnectionFormRequest,
 } from "../state/profiles";
 import { ENGINES } from "./EngineTile";
 import { ChoiceBar, Field, INPUT_CLASS, SwitchRow } from "./formControls";
@@ -28,6 +33,12 @@ interface FormValues {
   user: string;
   password: string;
   removePassword: boolean;
+  /** Outside production: AI access connects as the main user instead of a read-only one. */
+  aiUsesMainUser: boolean;
+  readOnlyUser: string;
+  readOnlyPassword: string;
+  removeReadOnlyPassword: boolean;
+  aiAccess: boolean;
   tls: boolean;
   protocol: ClickHouseProtocol;
   prod: boolean;
@@ -44,7 +55,7 @@ function initialValues(request: ConnectionFormRequest): FormValues {
   if (!source) {
     return {
       name: "", kind: "postgres", host: "", portText: "", database: "", user: "", password: "",
-      removePassword: false, tls: false, protocol: "http", prod: false, readOnly: false, color: "", environment: "dev",
+      removePassword: false, aiUsesMainUser: true, readOnlyUser: "", readOnlyPassword: "", removeReadOnlyPassword: false, aiAccess: false, tls: false, protocol: "http", prod: false, readOnly: false, color: "", environment: "dev",
       region: "", awsProfile: "", engine: "",
     };
   }
@@ -60,6 +71,12 @@ function initialValues(request: ConnectionFormRequest): FormValues {
     user: source.user,
     password: "",
     removePassword: false,
+    aiUsesMainUser: !source.readOnlyUser,
+    readOnlyUser: source.readOnlyUser ?? "",
+    readOnlyPassword: "",
+    removeReadOnlyPassword: false,
+    // a duplicate starts without AI access: it is opted in connection by connection
+    aiAccess: request.profile?.aiAccess ?? false,
     tls: source.tls,
     protocol: source.protocol === "native" ? "native" : "http",
     prod: source.prod,
@@ -80,6 +97,7 @@ function buildInput(formValues: FormValues): ProfileInput {
       user: formValues.user.trim(), tls: formValues.tls, readOnly: true, prod: formValues.prod,
       ...(formValues.color ? { color: formValues.color } : {}), environment: formValues.environment,
       region: formValues.region.trim(), awsProfile: formValues.awsProfile.trim(), engine: formValues.engine,
+      readOnlyUser: chosenReadOnlyUser(formValues),
     };
   }
   const port = formValues.portText.trim() !== "" && Number.isFinite(enteredPort)
@@ -94,6 +112,8 @@ function buildInput(formValues: FormValues): ProfileInput {
     user: formValues.user.trim(),
     tls: formValues.tls,
     ...(formValues.kind === "clickhouse" ? { protocol: formValues.protocol } : {}),
+    // sent even when empty, so that clearing the field clears it
+    readOnlyUser: chosenReadOnlyUser(formValues),
     readOnly: formValues.readOnly,
     prod: formValues.prod,
     ...(formValues.color ? { color: formValues.color } : {}),
@@ -109,13 +129,33 @@ function buildSubmission(formValues: FormValues, isEditing: boolean): ProfileSub
   return profileInput;
 }
 
+/** What the server holds for the connection in the form; moves forward as the steps of a save succeed. */
+interface SavedState {
+  profileId: string;
+  aiAccess: boolean;
+  hasPassword: boolean;
+  hasReadOnlyPassword: boolean;
+  /** The kind the stored read-only password was entered for, which a change of kind leaves behind until it is replaced. */
+  readOnlyPasswordKind: Profile["kind"];
+}
+
+function savedStateOf(profile: Profile): SavedState {
+  return {
+    profileId: profile.id, readOnlyPasswordKind: profile.kind, aiAccess: profile.aiAccess,
+    hasPassword: profile.hasPassword, hasReadOnlyPassword: profile.hasReadOnlyPassword,
+  };
+}
+
 interface ConnectionFormProps {
   request: ConnectionFormRequest;
   onClose: () => void;
 }
 
 export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
-  const editedProfile: Profile | undefined = request.profile;
+  // a new connection becomes an edited one as soon as it is created, even if a later step of the save fails
+  const [editedProfile, setEditedProfile] = useState<Profile | undefined>(request.profile);
+  const profileAwaitingConsole = useRef<Profile | undefined>(undefined);
+  const [savedState, setSavedState] = useState<SavedState | undefined>(() => request.profile && savedStateOf(request.profile));
   const isEditing = editedProfile !== undefined;
   const isReadOnlyView = editedProfile?.origin === "shared";
   const [formValues, setFormValues] = useState<FormValues>(() => initialValues(request));
@@ -126,6 +166,18 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [copied, setCopied] = useState(false);
   const [urlProblem, setUrlProblem] = useState("");
+
+  /** The AI fields of `kind`: what was typed for another kind never carries over. */
+  const aiValuesFor = (kind: FormValues["kind"], previousValues: FormValues) => {
+    if (kind === previousValues.kind) return {};
+    const originalValues = initialValues({ ...request, profile: editedProfile ?? request.profile });
+    return { ...aiFieldsForKind(kind, originalValues), readOnlyPassword: "", removeReadOnlyPassword: false };
+  };
+
+  const changeKind = (kind: FormValues["kind"]) => {
+    setFormValues((previousValues) => ({ ...previousValues, ...aiValuesFor(kind, previousValues), kind }));
+    setTestResult(null);
+  };
 
   const setValue = <FieldName extends keyof FormValues>(fieldName: FieldName, fieldValue: FormValues[FieldName]) => {
     setFormValues((previousValues) => ({ ...previousValues, [fieldName]: fieldValue }));
@@ -139,6 +191,7 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
     if (!urlFields) return false;
     setFormValues((previousValues) => ({
       ...previousValues,
+      ...aiValuesFor(urlFields.kind, previousValues),
       kind: urlFields.kind,
       host: urlFields.host,
       portText: urlFields.portText,
@@ -156,9 +209,9 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
   };
 
   const togglePassword = async () => {
-    if (!passwordVisible && editedProfile?.hasPassword && formValues.password === "") {
+    if (!passwordVisible && savedState?.hasPassword && formValues.password === "") {
       try {
-        const savedPassword = await fetchProfilePassword(editedProfile.id);
+        const savedPassword = await fetchProfilePassword(savedState.profileId);
         setFormValues((previousValues) => ({ ...previousValues, password: previousValues.password || savedPassword }));
       } catch (requestError) {
         setErrorMessage(requestError instanceof Error ? requestError.message : String(requestError));
@@ -186,20 +239,98 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
     ? "The database index must be a whole number (0, 1, 2, …)."
     : isS3 && formValues.database.trim().replace(/^s3:\/\//i, "").replace(/\//g, "") === "" ? "Enter the bucket." : "";
 
+  // a saved read-only password counts only for the kind it was entered for
+  const hasSavedReadOnlyPassword = (savedState?.hasReadOnlyPassword ?? false) && savedState?.readOnlyPasswordKind === formValues.kind;
+
+  // a connection created here gets its first console once the form is done with it
+  const openPendingConsole = async () => {
+    const createdProfile = profileAwaitingConsole.current;
+    profileAwaitingConsole.current = undefined;
+    if (createdProfile) await openFirstConsole(createdProfile);
+  };
+  const closeForm = () => {
+    onClose();
+    void openPendingConsole();
+  };
+
   const save = async () => {
-    if (isReadOnlyView) return;
-    if (redisIndexProblem) { setErrorMessage(redisIndexProblem); return; }
+    if (saving) return;
+    if (!isReadOnlyView && redisIndexProblem) { setErrorMessage(redisIndexProblem); return; }
+    if (!isReadOnlyView && formValues.aiAccess && aiAccessNeedsReadOnlyUser(formValues)) {
+      setErrorMessage(aiAccessTexts(formValues.kind).needsUser);
+      return;
+    }
+    // with access off its fields are hidden, so what was typed there is not saved and the stored user stays
+    const storedProfileOfKind = [editedProfile ?? request.duplicateOf].find((profile) => profile?.kind === formValues.kind);
+    const storedReadOnlyUser = storedProfileOfKind?.readOnlyUser ?? "";
+    const valuesToSave: FormValues = formValues.aiAccess ? formValues : {
+      ...formValues, aiUsesMainUser: storedReadOnlyUser === "", readOnlyUser: storedReadOnlyUser, readOnlyPassword: "", removeReadOnlyPassword: false,
+    };
     setSaving(true);
     setErrorMessage("");
-    try {
-      const profileSubmission = buildSubmission(formValues, isEditing);
-      if (editedProfile) await updateConnection(editedProfile.id, profileSubmission);
-      else await createConnection(profileSubmission);
-      onClose();
-    } catch (requestError) {
-      setErrorMessage(describeError(requestError));
-      setSaving(false);
+    const wantedAiAccess = effectiveAiAccess(formValues, formValues.aiAccess);
+    const passwordChange = readOnlyPasswordChange({
+      ...valuesToSave,
+      readOnlyUser: chosenReadOnlyUser(valuesToSave),
+      isShared: isReadOnlyView,
+      hasSavedPassword: savedState?.hasReadOnlyPassword ?? false,
+      savedKind: savedState?.readOnlyPasswordKind,
+    });
+    let currentState = savedState;
+    const remember = (nextState: SavedState) => {
+      currentState = nextState;
+      setSavedState(nextState);
+    };
+    const savedConnection = (): SavedState => {
+      if (!currentState) throw new Error("the connection is not saved yet");
+      return currentState;
+    };
+    const performStep = async (step: SaveStep): Promise<void> => {
+      if (step === "saveProfile") {
+        const profileSubmission = buildSubmission(valuesToSave, currentState !== undefined);
+        const storedProfile = currentState
+          ? await updateConnection(currentState.profileId, profileSubmission)
+          : await createConnection(profileSubmission);
+        if (!currentState) profileAwaitingConsole.current = storedProfile;
+        setEditedProfile(storedProfile);
+        remember({
+          ...savedStateOf(storedProfile),
+          aiAccess: currentState?.aiAccess ?? false,
+          // the server stops reporting a password once the user is cleared; it stays until the password step deletes it
+          hasReadOnlyPassword: storedProfile.hasReadOnlyPassword || (currentState?.hasReadOnlyPassword ?? false),
+          readOnlyPasswordKind: currentState?.hasReadOnlyPassword ? currentState.readOnlyPasswordKind : storedProfile.kind,
+        });
+      } else if (step === "savePassword" && passwordChange !== undefined) {
+        await setReadOnlyPassword(savedConnection().profileId, passwordChange);
+        remember({ ...savedConnection(), hasReadOnlyPassword: passwordChange !== "", readOnlyPasswordKind: formValues.kind });
+        setFormValues((previousValues) => ({ ...previousValues, readOnlyPassword: "", removeReadOnlyPassword: false }));
+      } else if (step === "disableAccess" || step === "enableAccess") {
+        const enabled = step === "enableAccess";
+        await setAiAccess(savedConnection().profileId, enabled);
+        remember({ ...savedConnection(), aiAccess: enabled });
+      }
+    };
+    const outcome = await runSavePlan(planSave({
+      isShared: isReadOnlyView,
+      savedAiAccess: savedState?.aiAccess ?? false,
+      wantedAiAccess,
+      readOnlyPassword: passwordChange,
+    }), performStep);
+    let failureMessage = outcome.unsavedSteps.length > 0 ? describeSaveFailure(outcome, describeError(outcome.failure), formValues.kind) : "";
+    if (outcome.savedSteps.length > 0) {
+      try {
+        await reloadProfiles();
+      } catch (requestError) {
+        failureMessage ||= `Saved, but the connection list could not be reloaded: ${describeError(requestError)}`;
+      }
     }
+    if (failureMessage) {
+      setErrorMessage(failureMessage);
+      setSaving(false);
+      return;
+    }
+    onClose();
+    await openPendingConsole();
   };
 
   const runTest = async () => {
@@ -222,13 +353,15 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
     : isEditing ? `Edit ${editedProfile.name}` : "New connection";
 
   return (
-    <Modal title={title} onClose={onClose} wide>
+    <Modal title={title} onClose={closeForm} wide>
       <form
         data-testid="connection-form"
         onSubmit={(submitEvent) => { submitEvent.preventDefault(); void save(); }}
       >
         {/* only the fields scroll, so Save stays reachable */}
-        <fieldset disabled={isReadOnlyView || saving} class={`-mx-1 flex min-w-0 flex-col gap-4 overflow-y-auto px-1 pb-1 ${testing || testResult || errorMessage ? "max-h-[calc(100vh-310px)]" : "max-h-[calc(100vh-190px)]"}`}>
+        <div class={`-mx-1 flex min-w-0 flex-col gap-4 overflow-y-auto px-1 pb-1 ${testing || testResult || errorMessage ? "max-h-[calc(100vh-310px)]" : "max-h-[calc(100vh-190px)]"}`}>
+        {/* not around AI access: a team connection's password and switch stay usable */}
+        <fieldset disabled={isReadOnlyView || saving} class="flex min-w-0 shrink-0 flex-col gap-4">
           <div class="grid grid-cols-4 gap-2.5" role="radiogroup" aria-label="Database">
             {ENGINE_KINDS.map((kind) => {
               const { icon: Icon, label, tone } = ENGINES[kind];
@@ -236,7 +369,7 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
                 <label key={kind} class="choice-card flex cursor-pointer items-center gap-3 rounded-lg border border-line bg-panel p-2.5 transition-colors">
                   <input
                     type="radio" name="kind" class="sr-only" value={kind} checked={formValues.kind === kind}
-                    onChange={() => setValue("kind", kind)}
+                    onChange={() => changeKind(kind)}
                   />
                   <span class={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${tone}`}><Icon size={18} /></span>
                   <span class="min-w-0 truncate font-medium">{label}</span>
@@ -264,7 +397,7 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
               </div>
               <button
                 type="button" class="mt-1 text-[12px] text-link hover:underline" data-testid="import-several"
-                onClick={() => { onClose(); importUrlsOpen.value = true; }}
+                onClick={() => { closeForm(); importUrlsOpen.value = true; }}
               >Have several? Import a list</button>
               {urlProblem && <p class="m-0 mt-1 text-[12px] text-warning" data-testid="url-problem">{urlProblem}</p>}
             </div>
@@ -326,7 +459,7 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
                       autoCapitalize="off" autoCorrect="off" spellcheck={false}
                       name="password" {...(passwordVisible ? { type: "text" as const } : { type: "password" as const })} class={`${INPUT_CLASS} !pr-8`} autoComplete="off"
                       value={formValues.password} disabled={formValues.removePassword}
-                      placeholder={editedProfile?.hasPassword ? "saved" : ""}
+                      placeholder={savedState?.hasPassword ? "saved" : ""}
                       onInput={(inputEvent) => setValue("password", inputEvent.currentTarget.value)}
                     />
                   </Field>
@@ -416,7 +549,7 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
                   name="password" {...(passwordVisible ? { type: "text" as const } : { type: "password" as const })} class={`${INPUT_CLASS} !pr-8`} autoComplete="off"
                   value={formValues.password}
                   disabled={formValues.removePassword}
-                  placeholder={editedProfile?.hasPassword ? "saved" : ""}
+                  placeholder={savedState?.hasPassword ? "saved" : ""}
                   onInput={(inputEvent) => setValue("password", inputEvent.currentTarget.value)}
                 />
               </Field>
@@ -512,6 +645,26 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
             </p>
           )}
         </fieldset>
+        <AiAccessSection
+          kind={formValues.kind}
+          usesAwsProfile={isS3 && formValues.awsProfile.trim() !== ""}
+          aiUsesMainUser={formValues.aiUsesMainUser}
+          readOnlyUser={formValues.readOnlyUser}
+          readOnlyPassword={formValues.readOnlyPassword}
+          removeReadOnlyPassword={formValues.removeReadOnlyPassword}
+          hasSavedPassword={hasSavedReadOnlyPassword}
+          aiAccess={isReadOnlyView ? effectiveAiAccess(formValues, formValues.aiAccess) : formValues.aiAccess}
+          needsReadOnlyUser={aiAccessNeedsReadOnlyUser(formValues)}
+          prod={formValues.prod}
+          isShared={isReadOnlyView}
+          saving={saving}
+          onAiUsesMainUser={(aiUsesMainUser) => setValue("aiUsesMainUser", aiUsesMainUser)}
+          onReadOnlyUser={(readOnlyUser) => setValue("readOnlyUser", readOnlyUser)}
+          onReadOnlyPassword={(readOnlyPassword) => setValue("readOnlyPassword", readOnlyPassword)}
+          onRemoveReadOnlyPassword={(removeReadOnlyPassword) => setValue("removeReadOnlyPassword", removeReadOnlyPassword)}
+          onAiAccess={(aiAccess) => setValue("aiAccess", aiAccess)}
+        />
+        </div>
 
         {(testing || testResult) && (
           <div
@@ -533,14 +686,12 @@ export function ConnectionForm({ request, onClose }: ConnectionFormProps) {
           {editedProfile && (
             <button
               type="button" class="btn-secondary" title="Copies the saved connection" data-testid="copy-url"
-              onClick={() => void copyConnectionUrl(editedProfile, editedProfile.hasPassword).then(setCopied)}
-            >{copied ? "Copied" : editedProfile.hasPassword ? "Copy URL with password" : "Copy URL"}</button>
+              onClick={() => void copyConnectionUrl(editedProfile, savedState?.hasPassword ?? false).then(setCopied)}
+            >{copied ? "Copied" : savedState?.hasPassword ? "Copy URL with password" : "Copy URL"}</button>
           )}
           <span class="flex-1" />
-          <button type="button" class="btn-secondary" onClick={onClose}>{isReadOnlyView ? "Close" : "Cancel"}</button>
-          {!isReadOnlyView && (
-            <button type="submit" class="btn-primary" disabled={saving}>{isEditing ? "Save changes" : "Save connection"}</button>
-          )}
+          <button type="button" class="btn-secondary" onClick={closeForm}>{isReadOnlyView ? "Close" : "Cancel"}</button>
+          <button type="submit" class="btn-primary" disabled={saving}>{isReadOnlyView ? "Save AI access" : isEditing ? "Save changes" : "Save connection"}</button>
         </div>
       </form>
     </Modal>

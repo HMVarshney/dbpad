@@ -2,6 +2,7 @@ package ch
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strconv"
@@ -23,9 +24,24 @@ const systemDatabasesList = `('system', 'INFORMATION_SCHEMA', 'information_schem
 // Engines of views; MaterializedView and Dictionary have their own kinds.
 const viewEnginesList = `('View', 'LiveView', 'WindowView')`
 
+// isAccessDenied reports whether the server refused a statement for missing rights. The HTTP protocol gives the
+// server's error only as text.
+func isAccessDenied(err error) bool {
+	if err == nil {
+		return false
+	}
+	const accessDeniedCode = 497
+	var serverException *clickhouse.Exception
+	if errors.As(err, &serverException) {
+		return serverException.Code == accessDeniedCode
+	}
+	return strings.Contains(err.Error(), fmt.Sprintf("code: %d,", accessDeniedCode))
+}
+
 // explorerContext scopes a metadata query: read-only (readonly=2, unless the
 // profile already is) with a statement timeout, on the source's shared pool,
-// never on a tab session. Listing queries select only cheap system.tables
+// never on a tab session. Parameters must not have the name of a server setting
+// (limit, offset): over the native protocol the server then rejects the statement. Listing queries select only cheap system.tables
 // columns (database, name, engine, comment): total_rows, total_bytes and
 // create_table_query force per-table work on servers with very many tables.
 func (source *Source) explorerContext(ctx context.Context, parameters map[string]string, maxSeconds int) context.Context {
@@ -102,7 +118,8 @@ func (source *Source) ListObjects(ctx context.Context, request core.ObjectsReque
 		limit = core.DefaultObjectLimit
 	}
 	node := core.SchemaNode{Name: database, Objects: []core.SchemaObject{}}
-	parameters := map[string]string{"database": database, "limit": strconv.Itoa(limit + 1), "includeSystem": strconv.FormatBool(request.IncludeSystem)}
+	parameters := map[string]string{"database": database, "rowLimit": strconv.Itoa(limit + 1), "includeSystem": strconv.FormatBool(request.IncludeSystem),
+		"nameContains": request.NameContains}
 
 	databaseRows, err := source.connection.Query(source.explorerContext(ctx, parameters, explorerStatementSeconds),
 		`select comment from system.databases where name = {database:String}`)
@@ -128,7 +145,8 @@ func (source *Source) ListObjects(ctx context.Context, request core.ObjectsReque
 	tableRows, err := source.connection.Query(source.explorerContext(ctx, parameters, explorerStatementSeconds),
 		`select name, engine, comment from system.tables
 		where database = {database:String} and not is_temporary and ({includeSystem:Bool} or not startsWith(name, '.inner'))
-		order by name limit {limit:UInt64}`)
+		and ({nameContains:String} = '' or positionCaseInsensitiveUTF8(name, {nameContains:String}) > 0)
+		order by name limit {rowLimit:UInt64}`)
 	if err != nil {
 		return core.ObjectsResult{}, err
 	}
@@ -227,7 +245,7 @@ func (source *Source) Search(ctx context.Context, request core.SearchRequest) (c
 	}
 	searchCtx, cancelSearch := context.WithTimeout(ctx, 10*time.Second)
 	defer cancelSearch()
-	parameters := map[string]string{"name": namePart, "schema": schemaPart, "database": request.Database, "limit": strconv.Itoa(limit + 1)}
+	parameters := map[string]string{"name": namePart, "schema": schemaPart, "database": request.Database, "rowLimit": strconv.Itoa(limit + 1)}
 
 	hits := []core.SearchHit{}
 	if kindCondition, anyTableKind := kindsCondition(request.Kinds); anyTableKind {
@@ -243,7 +261,7 @@ func (source *Source) Search(ctx context.Context, request core.SearchRequest) (c
 			statement += ` and database not in ` + systemDatabasesList + ` and not startsWith(name, '.inner')`
 		}
 		statement += ` order by lowerUTF8(name) = lowerUTF8({name:String}) desc, startsWith(lowerUTF8(name), lowerUTF8({name:String})) desc, length(name), database, name
-			limit {limit:UInt64}`
+			limit {rowLimit:UInt64}`
 		rows, err := source.connection.Query(source.explorerContext(searchCtx, parameters, 10), statement)
 		if err != nil {
 			return core.SearchResult{}, err
@@ -407,6 +425,10 @@ func (source *Source) DescribeObject(ctx context.Context, ref core.ObjectRef) (c
 
 	indexRows, err := source.connection.Query(source.explorerContext(ctx, parameters, explorerStatementSeconds),
 		`select name, type_full, expr, granularity from system.data_skipping_indices where database = {database:String} and table = {name:String} order by name`)
+	if isAccessDenied(err) {
+		// a user with SELECT on its own tables only: the columns are still worth showing
+		return description, nil
+	}
 	if err != nil {
 		return description, err
 	}

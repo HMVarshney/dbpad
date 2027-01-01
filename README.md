@@ -22,6 +22,8 @@ A light, native macOS client for **Postgres**, **ClickHouse**, **Redis** and **f
 - **Import / export**: restore and create Postgres dumps (`psql` / `pg_restore` / `pg_dump`), export results as CSV, TSV, JSON, JSONL, SQL INSERTs or Markdown.
 - **Redis** (single server): databases and keys grouped by `:` prefix (listed with `SCAN`, never `KEYS`), key pattern search, key tabs per type (string, hash, list, set, sorted set, stream) with TTL, memory and encoding, edits previewed as the exact commands, and a Redis console (Cmd+Enter runs the current line).
 - **S3** (read-only): browse a bucket's folders and files, open a Parquet, CSV, TSV or JSON file (or a whole folder of them) as one table (folders like `dt=2026-01-01` become columns), filter and sort it like any table, and run SQL over files in a console. CSV, TSV and JSON may be `.gz` or `.zst` compressed. Text files, logs and images open in a read-only preview. DuckDB runs the statements; credentials come from your AWS login, a named AWS profile or an access key.
+- **AI access** (off by default): `dbpad-mcp` lets Claude Code and other MCP clients read the Postgres, ClickHouse, Redis and S3 connections you choose. See [AI access](#ai-access).
+- **Chat**: ask questions in plain language; a Claude or OpenAI model finds the tables, keys and files and reads them across the connections you opened to AI, and shows every statement. Needs your own Anthropic or OpenAI API key.
 - **Safety for production**: connections marked prod are read-only by default, ClickHouse statements that change data are shown and confirmed first, committing edits on prod requires typing the table name, restoring a dump into prod requires typing the database name. Redis: read-only connections run only read commands; `FLUSHALL`, `FLUSHDB`, `KEYS`, `CONFIG SET` and similar need the connection name typed, and prod key edits need the key name typed.
 
 ![The report after running many statements](docs/images/run-report.png)
@@ -103,6 +105,49 @@ profiles:
     tls: true
     prod: true # prod connections are read-only unless read_only: false
 ```
+
+## AI access
+
+`dbpad-mcp` is a small [MCP](https://modelcontextprotocol.io) server that ships inside the app. An AI client starts it; it talks over stdin and stdout, opens no port, and works without dbpad running.
+
+1. Create a user that can only read. Production connections require one; for development and local ones you can choose **Same user** in the next step instead.
+
+   ```sql
+   -- Postgres
+   CREATE ROLE dbpad_ai LOGIN PASSWORD '…';
+   GRANT USAGE ON SCHEMA public TO dbpad_ai;
+   GRANT SELECT ON ALL TABLES IN SCHEMA public TO dbpad_ai;
+
+   -- ClickHouse (do not add "readonly = 1": it forbids the limits dbpad sets)
+   CREATE USER dbpad_ai IDENTIFIED BY '…';
+   GRANT SELECT ON example.* TO dbpad_ai;
+   GRANT SELECT ON system.data_skipping_indices TO dbpad_ai; -- optional: lets describe_table show skip indexes
+   ```
+
+   On Redis (6 or later) it is an ACL user:
+
+   ```
+   ACL SETUSER dbpad_ai on >… ~* +@read -keys +ping +select +info
+   ```
+
+   On S3 it is an access key that is only allowed `s3:ListBucket` and `s3:GetObject` on the bucket: enter its key ID as the user and its secret as the password. A connection that uses an AWS login needs such a key of its own for AI access in production.
+
+2. Edit the connection, turn on **AI access** and enter that user.
+3. Add the server to your client. The form shows the exact command to copy, for example:
+
+   ```bash
+   claude mcp add dbpad -- "/Applications/dbpad.app/Contents/MacOS/dbpad-mcp"
+   ```
+
+   When dbpad uses a shared team file, the copied command also names it (`-shared-profiles <file>`).
+
+On databases and S3, each call runs one reading statement with a 30 s limit, at most 1,000 rows and, on ClickHouse, at most 100 million rows read. On S3, AI tools see only the connection's own bucket and folder. On Redis they can list keys and read one key at a time, but not run commands. Every statement, and every key or file read, is kept in the history, marked **AI**. They can also search that history, including the statements you ran yourself on connections with AI access on (never their results); statements that could contain a password or key are left out, as far as dbpad can recognise them. **Query results are sent to the AI provider you use**, so open only connections whose data may go there.
+
+### Chat
+
+Open the chat in the top bar (Cmd+L, or Ctrl+L on Windows) and enter an API key from [Anthropic](https://platform.claude.com/settings/keys), [OpenAI](https://platform.openai.com/api-keys) or both; keys are kept in your Keychain. Or choose **Claude Code**: dbpad then runs the Claude Code installed on this computer with the account you are signed in to there, without an API key. It counts towards your Claude plan's limits, gets only dbpad's read-only tools and none of your Claude Code settings, and keeps no session of its own. dbpad never reads its login. The chat can use every connection with AI access on, several at once, and starts the same `dbpad-mcp`, so the same limits apply. SQL it suggests is only ever put into a console; you run it. Keep as many chats as you like, one per piece of work, and pick any model your keys can use, per chat; the list is grouped by provider, and a chat can go on with another provider's model. Chats, including the query results the model saw, are saved unencrypted in dbpad's local SQLite file until you delete them.
+
+Questions and query results go to the provider of the chosen model, which bills your account there. Switching a chat to another provider sends it the earlier questions and results too. Claude Opus 5.6 requires Anthropic to retain data for 30 days; other models can differ. OpenAI is asked not to store chats, but keeps abuse-monitoring logs for up to 30 days.
 
 ## Development
 

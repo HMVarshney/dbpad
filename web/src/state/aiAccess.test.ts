@@ -1,0 +1,139 @@
+import { describe, expect, it } from "vitest";
+import {
+  aiAccessNeedsReadOnlyUser, chosenReadOnlyUser, describeSaveFailure, effectiveAiAccess, mcpSetupCommand, planSave, readOnlyPasswordChange, runSavePlan, aiAccessTexts, aiFieldsForKind,
+  type SaveStep,
+} from "./aiAccess";
+
+const personal = { isShared: false, savedAiAccess: false, wantedAiAccess: false, readOnlyPassword: undefined };
+
+describe("the AI access switch", () => {
+  it.each(["postgres", "clickhouse", "redis", "s3"] as const)("works for %s, and production needs a read-only user", (kind) => {
+    const settings = { kind, prod: false, aiUsesMainUser: true, readOnlyUser: "" };
+    expect(effectiveAiAccess(settings, true)).toBe(true);
+    expect(effectiveAiAccess({ ...settings, prod: true }, true)).toBe(false);
+    expect(effectiveAiAccess({ ...settings, prod: true, readOnlyUser: "reader" }, true)).toBe(true);
+  });
+
+  it("cannot be on for production without a read-only user", () => {
+    for (const readOnlyUser of ["", "   "]) {
+      expect(aiAccessNeedsReadOnlyUser({ kind: "postgres", prod: true, aiUsesMainUser: true, readOnlyUser })).toBe(true);
+      expect(effectiveAiAccess({ kind: "postgres", prod: true, aiUsesMainUser: true, readOnlyUser }, true)).toBe(false);
+    }
+    expect(effectiveAiAccess({ kind: "clickhouse", prod: true, aiUsesMainUser: false, readOnlyUser: "reader" }, true)).toBe(true);
+  });
+
+  it("can use the connection's own user outside production", () => {
+    const development = { kind: "postgres" as const, prod: false, aiUsesMainUser: true, readOnlyUser: "reader" };
+    expect(effectiveAiAccess({ ...development, readOnlyUser: "" }, true)).toBe(true);
+    expect(effectiveAiAccess({ ...development, readOnlyUser: "" }, false)).toBe(false);
+    expect(chosenReadOnlyUser(development)).toBe("");
+    // marking the connection as production brings the typed user back
+    expect(chosenReadOnlyUser({ ...development, prod: true })).toBe("reader");
+  });
+
+  it("does not fall back to the own user when a read-only user was chosen but not entered", () => {
+    expect(effectiveAiAccess({ kind: "postgres", prod: false, aiUsesMainUser: false, readOnlyUser: " " }, true)).toBe(false);
+  });
+});
+
+describe("readOnlyPasswordChange", () => {
+  const untouched = {
+    kind: "postgres" as const, readOnlyUser: "reader", readOnlyPassword: "", removeReadOnlyPassword: false, hasSavedPassword: true, isShared: false,
+  };
+
+  it("keeps, replaces or removes on request", () => {
+    expect(readOnlyPasswordChange(untouched)).toBeUndefined();
+    expect(readOnlyPasswordChange({ ...untouched, readOnlyPassword: "new" })).toBe("new");
+    expect(readOnlyPasswordChange({ ...untouched, removeReadOnlyPassword: true })).toBe("");
+  });
+
+  it("deletes the saved password once the connection has no read-only user", () => {
+    expect(readOnlyPasswordChange({ ...untouched, readOnlyUser: "  " })).toBe("");
+    expect(readOnlyPasswordChange({ ...untouched, readOnlyUser: "", hasSavedPassword: false, readOnlyPassword: "typed" })).toBeUndefined();
+    expect(readOnlyPasswordChange({ ...untouched, readOnlyUser: "", isShared: true })).toBeUndefined();
+  });
+});
+
+describe("changing the kind in the form", () => {
+  const original = { kind: "postgres" as const, aiUsesMainUser: false, readOnlyUser: "reader", aiAccess: true };
+
+  it("starts the AI fields empty, and brings them back for the saved kind", () => {
+    expect(aiFieldsForKind("s3", original)).toEqual({ aiUsesMainUser: true, readOnlyUser: "", aiAccess: false });
+    expect(aiFieldsForKind("postgres", original)).toEqual({ aiUsesMainUser: false, readOnlyUser: "reader", aiAccess: true });
+  });
+
+  it("never keeps a password saved for another kind", () => {
+    const changed = {
+      kind: "s3" as const, savedKind: "postgres" as const, readOnlyUser: "EXAMPLEKEYID", readOnlyPassword: "",
+      removeReadOnlyPassword: false, hasSavedPassword: true, isShared: false,
+    };
+    expect(readOnlyPasswordChange(changed)).toBe("");
+    expect(readOnlyPasswordChange({ ...changed, readOnlyPassword: "typed" })).toBe("typed");
+    expect(readOnlyPasswordChange({ ...changed, savedKind: "s3" })).toBeUndefined();
+  });
+});
+
+describe("wording per kind", () => {
+  it("speaks of keys for S3 and of ACL users for Redis", () => {
+    expect(aiAccessTexts("s3").userField).toBe("Read-only access key ID");
+    expect(aiAccessTexts("s3").sameUserHint).toContain("inside this connection's folder");
+    expect(aiAccessTexts("redis").userHint).toContain("ACL user");
+    expect(describeSaveFailure({ savedSteps: ["saveProfile"], unsavedSteps: ["savePassword"] }, "locked", "s3"))
+      .toBe("Saved: the connection. Not saved: the read-only secret access key. locked");
+  });
+});
+
+describe("planSave", () => {
+  it("saves the profile, then the password, then turns access on", () => {
+    expect(planSave({ ...personal, wantedAiAccess: true, readOnlyPassword: "secret" })).toEqual(["saveProfile", "savePassword", "enableAccess"]);
+  });
+
+  it("turns access off first", () => {
+    expect(planSave({ ...personal, savedAiAccess: true, readOnlyPassword: "" })).toEqual(["disableAccess", "saveProfile", "savePassword"]);
+  });
+
+  it("sends nothing about access that stays off", () => {
+    expect(planSave(personal)).toEqual(["saveProfile"]);
+  });
+
+  it("never writes a shared connection's profile", () => {
+    expect(planSave({ ...personal, isShared: true, wantedAiAccess: true, readOnlyPassword: "secret" })).toEqual(["savePassword", "enableAccess"]);
+    expect(planSave({ ...personal, isShared: true, savedAiAccess: true })).toEqual(["disableAccess"]);
+  });
+});
+
+describe("runSavePlan", () => {
+  const steps: SaveStep[] = ["saveProfile", "savePassword", "enableAccess"];
+
+  it.each(steps)("stops at a failing %s and reports what was saved", async (failingStep) => {
+    const performed: SaveStep[] = [];
+    const outcome = await runSavePlan(steps, async (step) => {
+      if (step === failingStep) throw new Error("nope");
+      performed.push(step);
+    });
+    expect(outcome.savedSteps).toEqual(performed);
+    expect(outcome.savedSteps).toEqual(steps.slice(0, steps.indexOf(failingStep)));
+    expect(outcome.unsavedSteps).toEqual(steps.slice(steps.indexOf(failingStep)));
+    expect(outcome.failure).toBeInstanceOf(Error);
+  });
+
+  it("reports a full save", async () => {
+    expect(await runSavePlan(steps, async () => undefined)).toEqual({ savedSteps: steps, unsavedSteps: [] });
+  });
+
+  it("describes a partial save, and only the error when nothing was saved", () => {
+    expect(describeSaveFailure({ savedSteps: ["saveProfile"], unsavedSteps: ["savePassword", "enableAccess"] }, "Keychain locked"))
+      .toBe("Saved: the connection. Not saved: the read-only password, turning AI access on. Keychain locked");
+    expect(describeSaveFailure({ savedSteps: [], unsavedSteps: steps }, "name is taken")).toBe("name is taken");
+  });
+});
+
+it("quotes the program path in the setup command", () => {
+  expect(mcpSetupCommand({ command: "/Applications/My Apps/dbpad.app/Contents/MacOS/dbpad-mcp", arguments: [] }))
+    .toBe('claude mcp add dbpad -- "/Applications/My Apps/dbpad.app/Contents/MacOS/dbpad-mcp"');
+});
+
+it("names the team file in the setup command", () => {
+  expect(mcpSetupCommand({ command: "/a/dbpad-mcp", arguments: ["-shared-profiles", "/team files/$x.yaml"] }))
+    .toBe('claude mcp add dbpad -- "/a/dbpad-mcp" -shared-profiles "/team files/\\$x.yaml"');
+});

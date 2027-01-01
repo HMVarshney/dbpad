@@ -65,15 +65,18 @@ export function ChoiceBar<Value extends string>(props: {
 }
 
 /** Native checkbox drawn as a switch. */
-export function SwitchRow(props: { name: string; label: string; hint: string; checked: boolean; onChange: (checked: boolean) => void }) {
+export function SwitchRow(props: {
+  name: string; label: string; hint: string; checked: boolean; onChange: (checked: boolean) => void; disabled?: boolean;
+}) {
   return (
-    <label class="flex cursor-pointer items-center justify-between gap-3">
+    <label class={`flex items-center justify-between gap-3 ${props.disabled ? "" : "cursor-pointer"}`}>
       <span class="min-w-0">
         <span class="block">{props.label}</span>
         <span class="block text-[12px] text-fg-muted">{props.hint}</span>
       </span>
       <input
         type="checkbox" role="switch" class="switch" name={props.name} checked={props.checked}
+        disabled={props.disabled}
         onChange={(changeEvent) => props.onChange(changeEvent.currentTarget.checked)}
       />
     </label>

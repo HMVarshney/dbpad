@@ -18,6 +18,8 @@ interface Profile {
   id: string; name: string; kind: Kind; host: string; port: number; database: string; user: string;
   tls: boolean; protocol?: "http" | "native"; readOnly: boolean; prod: boolean; color?: string;
   origin: "shared" | "personal"; hasPassword: boolean;
+  readOnlyUser?: string; hasReadOnlyPassword: boolean;   // the user AI access connects as (S3: a read-only access key ID)
+  aiAccess: boolean;
 }
 
 // Profile fields minus id, origin, hasPassword. readOnly omitted = defaults to prod. port 0 = default for the kind.
@@ -57,6 +59,7 @@ interface Statement { text: string; start: number; end: number }   // JS string 
 interface HistoryEntry {
   id: number; profileId: string; database: string; statement: string; startedAt: string; // RFC 3339
   durationMs: number; rowsReturned: number; rowsAffected: number; errorMessage: string;
+  origin?: "ai";   // run by an AI tool (dbpad-mcp)
 }
 ```
 
@@ -73,6 +76,19 @@ timestamps, UUIDs, hex `\x…` for binary), arrays and objects (JSON, ClickHouse
 | `DELETE /api/profiles/{id}` | — | `204`. Closes its sessions and deletes the Keychain password. `403` shared, `404` |
 | `POST /api/profiles/test` | `ProfileInput & { id?: string, password?: string }` | `200 TestResult` (connection failures are `ok:false`, not an HTTP error; `400` only for invalid settings). Opens, pings, closes; 10 s timeout. With `id` and no `password`, the stored Keychain password is used. Nothing is saved |
 | `GET /api/profiles/{id}/password` | — | `200 { password }` (`""` when none, `Cache-Control: no-store`). Only for an explicit "show" or "copy URL with password" |
+| `PUT /api/profiles/{id}/read-only-password` | `{ password: string }` | `204`; the password of `readOnlyUser` (Keychain; empty string deletes). Shared profiles too |
+| `PUT /api/profiles/{id}/ai-access` | `{ enabled: boolean }` | `204`; this person's own setting (`settings.yaml`), shared profiles too. `400` for kinds other than Postgres and ClickHouse, and for a prod profile without `readOnlyUser` |
+| `GET /api/ai-access` | — | `{ command: string, arguments: string[] }`: path of `dbpad-mcp` (`""` when it is not next to the app) and the flags that make it read the files this app was started with |
+| `GET /api/chat` | — | `{ providers: [{ id, name, hasKey, usesKey }], provider, model }`; `usesKey` is false for `claude-code`, whose `hasKey` says that it is turned on; `provider` and `model` are for a first chat; a key is never returned |
+| `PUT /api/chat/key` | `{ provider, key }` (`anthropic` or `openai`) | `204`; checked with the provider, then saved in the Keychain; empty string deletes. `400` when the provider does not accept it |
+| `PUT /api/chat/claude-code` | `{ enabled }` | `204`; turning it on checks that Claude Code is installed and signed in, else `400` |
+| `POST /api/chat/messages` | `{ conversationId, text, provider, model, profileId, database }` (`conversationId` empty = new chat; `provider` and `model` belong together and apply from this question on; the last two = what is open, a hint) | NDJSON: `started`, `text`, `tool`, `toolResult`, then `done` or `error` (`aichat.Event`). After `error` the turn is not part of the chat. `404` unknown chat, `409` still answering |
+| `POST /api/chat/stop` | `{ conversationId }` | `204`; the stream ends with `error` and `stopped: true` |
+| `GET /api/chat/models` | — | `{ providers: [{ id, name, models: [{ id, displayName }], error }] }`, for each provider with a key (and Claude Code when on, with its model aliases), newest model first; `error` when a list can't be read |
+| `GET /api/chats` | — | `{ chats: [{ id, title, provider, model, updatedAt, running }] }`, last used first |
+| `GET /api/chats/{id}` | — | `{ chat, turns: [{ text, events }] }`; `events` are the lines of the stream without `started` |
+| `PATCH /api/chats/{id}` | `{ title?, provider?, model? }` (the last two together) | `204` |
+| `DELETE /api/chats/{id}` | — | `204`; stops the chat if it is answering |
 | `POST /api/clipboard` | `{ text }` | `204`; copies natively (the web view refuses a copy after a Keychain prompt). `503` without a window |
 | `PUT /api/profiles/{id}/password` | `{ password: string }` | `204` (stored in the Keychain; empty string deletes) |
 | `POST /api/statements` | `{ sql: string, kind: Kind, offset?: number }` | `{ statements: Statement[], current?: Statement }` (`current` = statement at `offset`) |

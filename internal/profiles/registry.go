@@ -41,10 +41,12 @@ type Input struct {
 	Database string    `json:"database"`
 	User     string    `json:"user"`
 	TLS      bool      `json:"tls"`
-	Protocol string    `json:"protocol"`
-	ReadOnly *bool     `json:"readOnly"`
-	Prod     bool      `json:"prod"`
-	Color    string    `json:"color"`
+	// ReadOnlyUser: see core.Profile.
+	ReadOnlyUser string `json:"readOnlyUser"`
+	Protocol     string `json:"protocol"`
+	ReadOnly     *bool  `json:"readOnly"`
+	Prod         bool   `json:"prod"`
+	Color        string `json:"color"`
 	// Environment is "dev", "local" or "" (guess from the host); Prod always wins in the sidebar.
 	Environment string `json:"environment"`
 	// Region and AWSProfile are S3-only.
@@ -72,6 +74,8 @@ func (input Input) Validate() error {
 		return &ValidationError{"port must be between 1 and 65535 (or 0 for the default)"}
 	case input.Kind == core.KindRedis && !validRedisDatabase(input.Database):
 		return &ValidationError{"redis database must be a number (0, 1, …) or empty"}
+	case strings.TrimSpace(input.ReadOnlyUser) != "" && !core.SupportsAI(input.Kind):
+		return &ValidationError{"this kind of connection has no read-only user"}
 	case input.Protocol != "" && input.Kind != core.KindClickHouse:
 		return &ValidationError{"protocol applies to ClickHouse only"}
 	case input.Protocol != "" && input.Protocol != "http" && input.Protocol != "native":
@@ -99,23 +103,24 @@ func (input Input) ToProfile(profileID string, origin string) core.Profile {
 		readOnly = *input.ReadOnly
 	}
 	return core.Profile{
-		ID:          profileID,
-		Name:        strings.TrimSpace(input.Name),
-		Kind:        input.Kind,
-		Host:        strings.TrimSpace(input.Host),
-		Port:        input.Port,
-		Database:    strings.TrimSpace(input.Database),
-		User:        strings.TrimSpace(input.User),
-		TLS:         input.TLS,
-		Protocol:    input.Protocol,
-		ReadOnly:    readOnly,
-		Prod:        input.Prod,
-		Color:       input.Color,
-		Environment: input.Environment,
-		Region:      strings.TrimSpace(input.Region),
-		AWSProfile:  strings.TrimSpace(input.AWSProfile),
-		Engine:      input.Engine,
-		Origin:      origin,
+		ID:           profileID,
+		Name:         strings.TrimSpace(input.Name),
+		Kind:         input.Kind,
+		Host:         strings.TrimSpace(input.Host),
+		Port:         input.Port,
+		Database:     strings.TrimSpace(input.Database),
+		User:         strings.TrimSpace(input.User),
+		TLS:          input.TLS,
+		ReadOnlyUser: strings.TrimSpace(input.ReadOnlyUser),
+		Protocol:     input.Protocol,
+		ReadOnly:     readOnly,
+		Prod:         input.Prod,
+		Color:        input.Color,
+		Environment:  input.Environment,
+		Region:       strings.TrimSpace(input.Region),
+		AWSProfile:   strings.TrimSpace(input.AWSProfile),
+		Engine:       input.Engine,
+		Origin:       origin,
 	}
 }
 
@@ -158,6 +163,14 @@ func (registry *Registry) reloadLocked() error {
 		}
 	}
 	return nil
+}
+
+// Reload rereads both files, for a process that does not make the changes itself (dbpad-mcp). On an error the loaded
+// profiles stay as they were.
+func (registry *Registry) Reload() error {
+	registry.registryMutex.Lock()
+	defer registry.registryMutex.Unlock()
+	return registry.reloadLocked()
 }
 
 // List returns all profiles sorted by name.

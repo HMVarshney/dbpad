@@ -1,6 +1,10 @@
 package sqlsplit
 
-import "strings"
+import (
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
 
 // Parameter is a named placeholder found in a statement.
 //
@@ -166,6 +170,41 @@ func ContainsKeyword(statement string, dialect Dialect, keywords ...string) bool
 			position = wordEnd
 		default:
 			position++
+		}
+	}
+	return false
+}
+
+// HidesFromClickHouseScan reports whether ClickHouse could read statement differently than this package does: it also
+// takes other spaces (no-break, zero-width, vertical tab) and curly quotes as spaces and quotes, and a backslash in a
+// quoted name can spell another name. Text inside '…' strings and comments does not count.
+func HidesFromClickHouseScan(statement string) bool {
+	position := 0
+	length := len(statement)
+	for position < length {
+		character := statement[position]
+		switch {
+		case character == '-' && position+1 < length && statement[position+1] == '-':
+			position = skipLineComment(statement, position)
+		case character == '#':
+			position = skipLineComment(statement, position)
+		case character == '/' && position+1 < length && statement[position+1] == '*':
+			position = skipBlockComment(statement, position, false)
+		case character == '\'':
+			position = skipQuoted(statement, position, '\'', true)
+		case character == '"' || character == '`':
+			nameEnd := skipQuoted(statement, position, character, true)
+			if nameEnd > length || strings.Contains(statement[position:nameEnd], `\`) {
+				return true
+			}
+			position = nameEnd
+		default:
+			symbol, symbolLength := utf8.DecodeRuneInString(statement[position:])
+			isPlainSpace := symbol == ' ' || symbol == '\t' || symbol == '\r' || symbol == '\n'
+			if !isPlainSpace && (unicode.In(symbol, unicode.Z, unicode.C, unicode.Pi, unicode.Pf) || symbol == utf8.RuneError) {
+				return true
+			}
+			position += symbolLength
 		}
 	}
 	return false

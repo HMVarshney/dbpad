@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"dbpad/internal/core"
@@ -14,14 +15,17 @@ import (
 type profileResponse struct {
 	core.Profile
 	HasPassword bool `json:"hasPassword"`
+	// AIAccess: AI tools may query the connection (this person's own setting).
+	AIAccess            bool `json:"aiAccess"`
+	HasReadOnlyPassword bool `json:"hasReadOnlyPassword"`
 }
 
 func (apiServer *server) handleListProfiles(w http.ResponseWriter, r *http.Request) {
 	configuredProfiles := apiServer.config.ListProfiles()
+	currentSettings := apiServer.currentSettings()
 	profileResponses := make([]profileResponse, 0, len(configuredProfiles))
 	for _, profile := range configuredProfiles {
-		storedPassword, err := apiServer.config.Passwords.Password(profile.ID)
-		profileResponses = append(profileResponses, profileResponse{Profile: profile, HasPassword: err == nil && storedPassword != ""})
+		profileResponses = append(profileResponses, apiServer.describeProfile(profile, currentSettings))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"profiles": profileResponses})
 }
@@ -108,8 +112,7 @@ func writeRegistryError(w http.ResponseWriter, err error) {
 }
 
 func (apiServer *server) respondWithProfile(w http.ResponseWriter, status int, profile core.Profile) {
-	storedPassword, err := apiServer.config.Passwords.Password(profile.ID)
-	writeJSON(w, status, profileResponse{Profile: profile, HasPassword: err == nil && storedPassword != ""})
+	writeJSON(w, status, apiServer.describeProfile(profile, apiServer.currentSettings()))
 }
 
 func (apiServer *server) handleCreateProfile(w http.ResponseWriter, r *http.Request) {
@@ -140,10 +143,21 @@ func (apiServer *server) handleUpdateProfile(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	previousProfile, hadPrevious := apiServer.config.ProfileByID(profileID)
+	if request.Prod && strings.TrimSpace(request.ReadOnlyUser) == "" && apiServer.currentSettings().AllowsAI(profileID) {
+		writeError(w, http.StatusBadRequest, errProdNeedsReadOnlyUser)
+		return
+	}
 	updatedProfile, err := apiServer.config.Registry.Update(profileID, request.Input)
 	if err != nil {
 		writeRegistryError(w, err)
 		return
+	}
+	if hadPrevious && previousProfile.Kind != updatedProfile.Kind {
+		// a database password must not become the secret of an S3 key, nor access carry over to another kind
+		if err := apiServer.forgetAIAccess(profileID); err != nil {
+			writeError(w, http.StatusInternalServerError, "forget the AI access of the previous kind: "+err.Error())
+			return
+		}
 	}
 	// Open sessions use the old settings (and password): close them. Open
 	// transactions roll back.
@@ -176,6 +190,10 @@ func (apiServer *server) handleDeleteProfile(w http.ResponseWriter, r *http.Requ
 	}
 	apiServer.config.Runner.CloseProfile(profileID)
 	apiServer.forgetExplorerCache(profileID)
+	if err := apiServer.forgetAIAccess(profileID); err != nil {
+		writeError(w, http.StatusInternalServerError, "profile deleted, but removing its AI access failed: "+err.Error())
+		return
+	}
 	if apiServer.config.Consoles != nil {
 		// the connection's consoles are kept: the folder moves to the trash
 		if err := apiServer.config.Consoles.MoveProfileToTrash(profileID); err != nil {

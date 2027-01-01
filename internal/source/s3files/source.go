@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -34,6 +35,8 @@ const (
 	maxTextTableFiles = 1000
 	// indexCacheFiles is how many file indexes stay in memory.
 	indexCacheFiles = 4096
+	// confinedPageSize is how many entries of a folder an AI tool gets at a time.
+	confinedPageSize = 200
 )
 
 // Source is one bucket (or a folder of it).
@@ -48,6 +51,8 @@ type Source struct {
 	endpoint    string
 	plainHTTP   bool
 	engine      engine
+	// confined: see OpenConfined
+	confined bool
 
 	mutex    sync.Mutex
 	listings map[string]listing
@@ -138,6 +143,26 @@ func Open(ctx context.Context, profile core.Profile, password string, _ string) 
 		source.engine = &duckEngine{source: source}
 	}
 	return source, nil
+}
+
+// OpenConfined is the core.Opener for AI tools: a source that reads nothing outside the connection's folder, always in
+// DuckDB, and lists files in pages small enough for a model.
+func OpenConfined(ctx context.Context, profile core.Profile, password string, databaseOverride string) (core.Source, error) {
+	profile.Engine = ""
+	openedSource, err := Open(ctx, profile, password, databaseOverride)
+	if err != nil {
+		return nil, err
+	}
+	openedSource.(*Source).confined = true
+	return openedSource, nil
+}
+
+// allows reports whether a key may be read: a confined source stays inside its folder.
+func (source *Source) allows(bucket, key string) bool {
+	if !source.confined {
+		return true
+	}
+	return bucket == source.bucket && strings.HasPrefix(key, source.prefix) && !slices.Contains(strings.Split(key, "/"), "..")
 }
 
 // explain turns the AWS errors people actually meet into a sentence that says what to do.
@@ -255,6 +280,9 @@ func (source *Source) ListFiles(ctx context.Context, folder string, pageToken st
 		prefix += "/"
 	}
 	input := &s3.ListObjectsV2Input{Bucket: &source.bucket, Prefix: &prefix, Delimiter: aws.String("/")}
+	if source.confined {
+		input.MaxKeys = aws.Int32(confinedPageSize)
+	}
 	if pageToken != "" {
 		input.ContinuationToken = &pageToken
 	}
@@ -335,7 +363,23 @@ func (session *session) Query(ctx context.Context, request core.QueryRequest, si
 	session.mutex.Lock()
 	session.cancel = cancel
 	session.mutex.Unlock()
-	summary, err := session.source.engine.query(queryContext, request.SQL, request.RowCap, sink)
+	statement := request.SQL
+	if guard := request.Guard; guard != nil {
+		var cancelGuarded context.CancelFunc
+		queryContext, cancelGuarded = context.WithTimeout(queryContext, guard.Timeout)
+		defer cancelGuarded()
+		if guard.Explain {
+			// checked before the prefix hides what it starts with
+			if _, err := checkReadOnly(statement); err != nil {
+				return core.QuerySummary{}, err
+			}
+			statement = "EXPLAIN " + statement
+		}
+	}
+	summary, err := session.source.engine.query(queryContext, statement, request.RowCap, sink)
+	if err != nil && errors.Is(queryContext.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
+		return summary, fmt.Errorf("stopped after %s: read fewer files or columns", request.Guard.Timeout)
+	}
 	if err != nil && queryContext.Err() != nil && ctx.Err() == nil {
 		err = fmt.Errorf("cancelled: %w", err)
 	}

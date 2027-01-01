@@ -196,10 +196,25 @@ function openDocument(profile: Profile, consoleDocument: ConsoleDocument, databa
   return editorTab;
 }
 
-/** Creates the next numbered console file for the connection and opens it. */
-export async function startNewConsole(profile: Profile, database?: string): Promise<EditorTab | undefined> {
+/** Saves the first text of a console just created; a console that cannot take it is removed again. */
+async function writeInitialText(created: ConsoleDocument, initialText: string): Promise<ConsoleDocument> {
   try {
-    const created = await createConsole(profile.id, database ?? profile.database);
+    const saved = await saveConsoleText(created.id, initialText, created.modifiedAt);
+    // the new modification time, or the first autosave would report an outside change
+    return { ...created, text: initialText, modifiedAt: saved.modifiedAt };
+  } catch (requestError) {
+    await deleteConsole(created.id).catch(() => undefined);
+    throw requestError;
+  }
+}
+
+/** Creates the next numbered console file for the connection and opens it. */
+export async function startNewConsole(
+  profile: Profile, database?: string, initialText?: string,
+): Promise<EditorTab | undefined> {
+  try {
+    let created = await createConsole(profile.id, database ?? profile.database);
+    if (initialText) created = await writeInitialText(created, initialText);
     const editorTab = openDocument(profile, created);
     invalidateConsoleList(profile.id);
     return editorTab;

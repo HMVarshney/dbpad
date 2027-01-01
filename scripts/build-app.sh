@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Builds build/darwin/dbpad.app: UI build, universal Go binary (Apple Silicon + Intel), icon, Info.plist, signature.
+# Builds build/darwin/dbpad.app: UI build, universal Go binaries (Apple Silicon + Intel; dbpad and dbpad-mcp, the program
+# AI tools start), icon, Info.plist, signature.
 #   DBPAD_ARCHS="arm64"          build only these architectures (default "arm64 amd64" = universal)
 #   DBPAD_SIGN_IDENTITY="Developer ID Application: …"   sign for distribution (hardened runtime);
 #                                without it the app is ad-hoc signed and only opens on other Macs via "Open Anyway".
@@ -14,6 +15,7 @@ pnpm --dir web build
 rm -rf "$bundlePath"
 mkdir -p "$bundlePath/Contents/MacOS" "$bundlePath/Contents/Resources"
 architectureBinaries=()
+mcpArchitectureBinaries=()
 for goArchitecture in $buildArchitectures; do
   case "$goArchitecture" in
     arm64) clangArchitecture=arm64 ;;
@@ -25,10 +27,17 @@ for goArchitecture in $buildArchitectures; do
     CGO_ENABLED=1 GOOS=darwin GOARCH="$goArchitecture" CC="clang -arch $clangArchitecture" \
     go build -trimpath -ldflags "-s -w" -o "$architectureBinary" ./cmd/dbpad 2> >(grep -v "ld: warning" >&2)
   architectureBinaries+=("$architectureBinary")
+  mcpArchitectureBinary="build/darwin/dbpad-mcp-$goArchitecture"
+  MACOSX_DEPLOYMENT_TARGET=13.0 CGO_CFLAGS="-mmacosx-version-min=13.0" CGO_LDFLAGS="-mmacosx-version-min=13.0" \
+    CGO_ENABLED=1 GOOS=darwin GOARCH="$goArchitecture" CC="clang -arch $clangArchitecture" \
+    go build -trimpath -ldflags "-s -w -X main.version=$appVersion" -o "$mcpArchitectureBinary" ./cmd/dbpad-mcp 2> >(grep -v "ld: warning" >&2)
+  mcpArchitectureBinaries+=("$mcpArchitectureBinary")
 done
 lipo -create "${architectureBinaries[@]}" -output "$bundlePath/Contents/MacOS/dbpad"
-rm -f "${architectureBinaries[@]}"
-echo "architectures: $(lipo -archs "$bundlePath/Contents/MacOS/dbpad")"
+mcpPath="$bundlePath/Contents/MacOS/dbpad-mcp"
+lipo -create "${mcpArchitectureBinaries[@]}" -output "$mcpPath"
+rm -f "${architectureBinaries[@]}" "${mcpArchitectureBinaries[@]}"
+echo "architectures: dbpad $(lipo -archs "$bundlePath/Contents/MacOS/dbpad"), dbpad-mcp $(lipo -archs "$mcpPath")"
 
 # App icon: assets/logo/appicon.png is full-bleed 1024 px; macOS icons sit inside an 824 px grid with a
 # transparent margin, so scale it down and pad it before building the .icns (otherwise it looks oversized).
@@ -69,13 +78,18 @@ cat > "$bundlePath/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
+# dbpad-mcp is signed first: signing the bundle seals the signatures of the programs inside it
 if [ -n "${DBPAD_SIGN_IDENTITY:-}" ]; then
-  codesign --force --options runtime --timestamp --entitlements scripts/macos/entitlements.plist \
-    --sign "$DBPAD_SIGN_IDENTITY" "$bundlePath"
+  for signedPath in "$mcpPath" "$bundlePath"; do
+    codesign --force --options runtime --timestamp --entitlements scripts/macos/entitlements.plist \
+      --sign "$DBPAD_SIGN_IDENTITY" "$signedPath"
+  done
   echo "signed with: $DBPAD_SIGN_IDENTITY"
 else
+  codesign --force --sign - "$mcpPath"
   codesign --force --sign - "$bundlePath"
   echo "ad-hoc signed (set DBPAD_SIGN_IDENTITY to sign for distribution)"
 fi
+codesign --verify --strict "$mcpPath"
 codesign --verify --strict "$bundlePath"
 echo "built $repoRoot/$bundlePath ($appVersion)"

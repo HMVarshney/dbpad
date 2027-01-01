@@ -65,6 +65,9 @@ export function HistoryPanel({ profileId }: { profileId: string }) {
           >
             <div class="line-clamp-3 whitespace-pre-wrap break-all font-mono text-[11px]">{historyEntry.statement}</div>
             <div class={`mt-0.5 text-[10px] ${historyEntry.errorMessage ? "text-danger" : "text-fg-muted"}`}>
+              {historyEntry.origin === "ai" && (
+                <span class="mr-1 rounded bg-accent/15 px-1 font-semibold text-link" title="Run by an AI tool" data-testid="history-ai">AI</span>
+              )}
               {new Date(historyEntry.startedAt).toLocaleString()} · {historyEntry.durationMs} ms
               {historyEntry.errorMessage ? ` · ${historyEntry.errorMessage}` : ` · ${historyEntry.rowsReturned} rows`}
             </div>

@@ -435,7 +435,15 @@ func (engine *duckEngine) open(ctx context.Context) (*sql.DB, error) {
 	}
 	if engine.secretFor == "" {
 		// from here on statements reach S3 and the system's certificates, nothing else on this Mac
-		for _, lock := range []string{"SET allowed_directories = ['s3://']", "SET allowed_paths = [" + certificateFiles() + "]", "SET enable_external_access = false"} {
+		readable := "s3://"
+		if engine.source.confined {
+			readable += engine.source.bucket + "/" + engine.source.prefix
+			// an address may not name another server; set explicitly, it cannot be turned on again
+			if _, err := engine.database.ExecContext(ctx, "SET s3_enable_deprecated_url_parameters = false"); err != nil {
+				return nil, err
+			}
+		}
+		for _, lock := range []string{"SET allowed_directories = [" + quoteLiteral(readable) + "]", "SET allowed_paths = [" + certificateFiles() + "]", "SET enable_external_access = false"} {
 			if _, err := engine.database.ExecContext(ctx, lock); err != nil {
 				return nil, err
 			}

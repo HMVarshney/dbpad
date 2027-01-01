@@ -32,6 +32,16 @@
 - Prod-tagged profiles default to read-only. (2026-12-19)
 - The grid has one filter, the WHERE text; the column funnel writes escaped SQL literals into it (`sqlLiterals.ts`); everything sent from Go stays bound. (2026-12-20)
 
+## AI access
+- AI tools connect only through `dbpad-mcp` (stdio, no port) on `internal/aitools`; access is off by default and stored per person in `settings.yaml`, never in a profile file. (2027-01-01)
+- The in-app chat is an MCP client of `dbpad-mcp`, calls Anthropic's or OpenAI's API with the user's own key for each (Keychain; OpenAI with `store: false`), and may use all connections with AI access on. (2027-01-01)
+- Chats are saved in the local SQLite store until the user deletes them, and deleting overwrites them; each chat uses the provider and model the user picks, and each turn keeps its provider's format. (2027-01-01)
+- The chat can also run the user's own installed Claude Code, off until turned on: dbpad never touches its login, gives it only `dbpad-mcp`'s tools, and keeps the chat itself. (2027-01-01)
+- AI statements are single reading statements run through `QueryGuard`, as the connection's read-only user (required on prod; dev and local may use the connection's own user), and recorded in the history. (2027-01-01)
+- AI tools on Redis list keys and read one key at a time, never run commands; on S3 they only read, inside the connection's own bucket and folder; the read-only user is a Redis ACL user or an S3 access key. (2027-01-01)
+- AI tools can search the query history of connections with AI access on, the user's own runs included, never results; statements that could contain a password or key are left out. (2027-01-01)
+- AI tools list tables only within one named database, live, without touching the explorer's cache. (2027-01-01)
+
 ## Consoles
 - Query consoles are saved as `.sql` files under `<dataDir>/consoles/<connection id>/` (Go owns them, autosave from the UI); a console closed while whitespace-only is deleted, deleted consoles and connections go to `.trash` (pruned after 30 days). (2026-12-19)
 

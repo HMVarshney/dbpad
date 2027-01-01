@@ -12,6 +12,7 @@ import (
 type SettingsStore interface {
 	Get() (settings.Settings, error)
 	SetPostgresBinDir(directory string) error
+	SetAIAccess(profileID string, allowed bool) error
 }
 
 // configuredBinDir is the user's binaries folder ("" when unset).

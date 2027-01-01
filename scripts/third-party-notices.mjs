@@ -19,7 +19,7 @@ function goModules() {
   const modules = new Map();
   for (const [system, architecture] of [["darwin", "arm64"], ["darwin", "amd64"], ["windows", "amd64"]]) {
     const listing = execFileSync("go", ["list", "-deps", "-f",
-      "{{with .Module}}{{if not .Main}}{{.Path}}\t{{.Version}}\t{{.Dir}}{{end}}{{end}}", "./cmd/dbpad"],
+      "{{with .Module}}{{if not .Main}}{{.Path}}\t{{.Version}}\t{{.Dir}}{{end}}{{end}}", "./cmd/dbpad", "./cmd/dbpad-mcp"],
     { cwd: repoRoot, encoding: "utf8", env: { ...process.env, GOOS: system, GOARCH: architecture, CGO_ENABLED: "1" } });
     for (const line of listing.split("\n").filter(Boolean)) {
       const [path, version, directory] = line.split("\t");

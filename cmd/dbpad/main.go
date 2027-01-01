@@ -2,6 +2,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -9,13 +10,20 @@ import (
 	"io"
 	"log"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"slices"
+	"sync"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 
+	"dbpad/internal/aichat"
+	"dbpad/internal/childprocess"
 	"dbpad/internal/consoles"
 	"dbpad/internal/core"
 	"dbpad/internal/jobs"
@@ -106,6 +114,36 @@ func run() error {
 	manager := core.NewManager(openers, passwordStore, profileRegistry.ByID)
 	manager.SetMetadataStore(historyStore) // explorer: cached listings and name index (never refreshed automatically)
 
+	aiCommand := aiCommandPath()
+	aiFlags := aiArguments(defaultDataDir, *sharedProfilesPath, *personalProfilesPath, *dataDirectory)
+	// the chat starts the same program other AI tools use, so there is one place that decides what AI may read
+	// every later question sends the results again, at the user's cost: keep them smaller than for other tools
+	chatToolFlags := slices.Concat(aiFlags, []string{"-max-result-bytes", "40000"})
+	settingsStore := settings.NewStore(filepath.Join(*dataDirectory, "settings.yaml"))
+	claudeCode := &aichat.ClaudeCodeConfig{
+		Enabled: func() (bool, error) {
+			current, err := settingsStore.Get()
+			return current.ChatClaudeCode, err
+		},
+		SetEnabled: settingsStore.SetChatClaudeCode, FindProgram: aichat.FindClaudeCode, WorkingDirectory: filepath.Join(*dataDirectory, "claude-code"),
+	}
+	if aiCommand != "" {
+		claudeCode.ToolsCommand = slices.Concat([]string{aiCommand}, chatToolFlags)
+	}
+	chatService := aichat.New(aichat.Config{
+		ClaudeCode: claudeCode,
+		Passwords:  passwordStore, Chats: historyStore, ListProfiles: profileRegistry.List,
+		Connect: func() (mcp.Transport, error) {
+			if aiCommand == "" {
+				return nil, errors.New("dbpad-mcp is missing next to dbpad; install dbpad again")
+			}
+			command := exec.Command(aiCommand, chatToolFlags...)
+			command.Stderr = log.Writer()
+			childprocess.Prepare(command)
+			return &mcp.CommandTransport{Command: command}, nil
+		},
+	})
+
 	// The webview's requests go straight to this handler inside the process;
 	// there is no network listener.
 	dialogs := &nativeDialogs{}
@@ -121,7 +159,10 @@ func run() error {
 		},
 		// WebView2 gets a response only once it is complete: streams go out in rounds
 		BufferedResponses: runtime.GOOS == "windows",
-		Settings:          settings.NewStore(filepath.Join(*dataDirectory, "settings.yaml")),
+		Settings:          settingsStore,
+		AICommand:         aiCommand,
+		AIArguments:       aiFlags,
+		Chat:              chatService,
 		Dialogs:           dialogs,
 		SetClipboard:      func(text string) bool { return dialogs.app.Clipboard.SetText(text) },
 		Jobs:              jobRegistry,
@@ -159,9 +200,14 @@ func run() error {
 		},
 		OnShutdown: func() {
 			jobRegistry.Shutdown(8 * time.Second) // kills psql / pg_dump children (SIGINT, then SIGKILL)
+			chatService.Close()
 			manager.CloseAll()
 		},
 	})
+	// a second launch ended above, so no chat can be answering its first question now
+	if err := historyStore.DeleteEmptyChats(context.Background()); err != nil {
+		log.Printf("dbpad: removing chats without an answer: %v", err)
+	}
 	dialogs.app = app
 	var menuBar *application.Menu
 	menuBar, viewThemeMenu = newApplicationMenu(func(mode server.ThemeMode) {
@@ -170,12 +216,18 @@ func run() error {
 		}
 	})
 	app.Menu.Set(menuBar)
+	startState := application.WindowStateMaximised
+	if runtime.GOOS == "darwin" {
+		startState = application.WindowStateNormal // maximised below: Wails centres the window right after, which cancels it
+	}
 	mainWindow = app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:     "dbpad",
 		Width:     1440,
 		Height:    900,
 		MinWidth:  900,
 		MinHeight: 560,
+		// Width and Height are the size after un-maximising
+		StartState: startState,
 		// Transparent title bar over the window background, which the page sets to match its theme. The window keeps
 		// the system appearance: a forced one would also decide the page's prefers-color-scheme.
 		BackgroundColour: titleBarColour(server.WindowThemeDark),
@@ -187,7 +239,52 @@ func run() error {
 		},
 		URL: "/",
 	})
+	if runtime.GOOS == "darwin" {
+		var maximiseOnce sync.Once // the window is also "shown" each time it comes back into view
+		mainWindow.OnWindowEvent(events.Mac.WindowShow, func(*application.WindowEvent) {
+			maximiseOnce.Do(func() {
+				mainWindow.Maximise()
+				mainWindow.EnableSizeConstraints() // Maximise drops the minimum size
+			})
+		})
+	}
 	return app.Run()
+}
+
+// aiCommandPath is the dbpad-mcp program shipped next to this one, or "" when it is not there.
+func aiCommandPath() string {
+	executablePath, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	commandName := "dbpad-mcp"
+	if runtime.GOOS == "windows" {
+		commandName += ".exe"
+	}
+	commandPath := filepath.Join(filepath.Dir(executablePath), commandName)
+	if _, err := os.Stat(commandPath); err != nil {
+		return ""
+	}
+	return commandPath
+}
+
+// aiArguments are the dbpad-mcp flags that make it read the files this app was started with. An AI tool starts it
+// elsewhere and without this app's environment, so the paths are absolute and the shared file is always named.
+func aiArguments(defaultDataDirectory string, sharedProfilesPath string, personalProfilesPath string, dataDirectory string) []string {
+	arguments := []string{}
+	addPath := func(flagName string, path string, defaultPath string) {
+		if path == defaultPath {
+			return
+		}
+		if absolutePath, err := filepath.Abs(path); err == nil {
+			path = absolutePath
+		}
+		arguments = append(arguments, flagName, path)
+	}
+	addPath("-shared-profiles", sharedProfilesPath, "")
+	addPath("-personal-profiles", personalProfilesPath, filepath.Join(defaultDataDirectory, "profiles.yaml"))
+	addPath("-data-dir", dataDirectory, defaultDataDirectory)
+	return arguments
 }
 
 // titleBarColour equals --canvas in web/src/theme.css.

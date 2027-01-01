@@ -24,6 +24,24 @@ Only the latest version gets security fixes.
 - Passwords are stored in the macOS Keychain, never in dbpad's files, logs or history. Dump import and export pass the
   password to `psql`, `pg_restore` and `pg_dump` in the `PGPASSWORD` environment variable.
 - The UI calls the Go code inside the app's process. dbpad opens no network port.
+- AI access (`dbpad-mcp`) is off for every connection until you turn it on. Passwords are never sent to the AI client,
+  but **query results are**, and through it they reach the AI provider. So do database error messages; a failed
+  connection's message names the host, port and user. Statements run one at a time in server-enforced
+  read-only mode, and known functions that reach outside the database are refused. That check is a backstop: a function
+  your database user may call can still have side effects, so give AI access a user with SELECT rights only.
+- On S3, AI tools can only read, and only inside the connection's own bucket and folder, even when the login reaches more.
+  On Redis they can list keys and read values; they cannot send commands, because `CONFIG GET` would show passwords.
+- AI tools can search the query history of connections with AI access on, including statements you ran yourself. dbpad
+  leaves out statements that look like they contain a password or key; a secret in an unusual place can still get through.
+- The chat sends your questions, table structures and query results to the provider of the chosen model
+  (Anthropic or OpenAI) with your own API key, which is kept in the Keychain. Continuing a chat with another provider
+  sends it the whole chat. Claude Opus 5.6 requires 30-day data retention at Anthropic. OpenAI is asked not to store
+  chats (`store: false`) but keeps abuse-monitoring logs for up to 30 days. Chats, including the query
+  results the model received, are saved unencrypted in the local SQLite store until you delete them; deleting overwrites
+  them in that file. The statements stay in the query history. Answers are shown without loading images or links, because text planted in a
+  database could otherwise use them to send data out.
+- With Claude Code as the chat's provider, dbpad starts the `claude` program you installed; its login stays with it and is never read by
+  dbpad. It runs without built-in tools, your settings, hooks or other MCP servers, and dbpad ends the run if it reports any tool that is not dbpad's own.
 - Query history, saved consoles and cached table names are stored **unencrypted** in
   `~/Library/Application Support/dbpad/`. A secret typed into a statement ends up there.
 - Read-only connections are a guard against accidents, not a security boundary. For production, use a database user
@@ -33,4 +51,4 @@ Only the latest version gets security fixes.
   not** (`sslmode=require`): traffic is encrypted, but an attacker who can intercept it could pose as the server.
 
 Useful reports include: leaked credentials, a write getting through a read-only connection, SQL or command injection
-through data or object names, and content from a database running as code in the UI.
+through data or object names, a statement that gets past the limits of AI access, and content from a database running as code in the UI.

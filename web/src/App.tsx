@@ -1,4 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
+import { ChatPanel } from "./components/chat/ChatPanel";
 import { AppDialog } from "./components/AppDialog";
 import { ConnectionForm } from "./components/ConnectionForm";
 import { EditorPane } from "./components/EditorPane";
@@ -16,8 +17,11 @@ import { Sidebar } from "./components/Sidebar";
 import { Splitter } from "./components/Splitter";
 import { filePreview } from "./state/filePreview";
 import { focusExplorerSearch } from "./components/explorer/SearchPanel";
-import { persistSidebarWidth, resizeSidebar } from "./state/layout";
-import { TabBar } from "./components/TabBar";
+import { persistChatPanelWidth, persistSidebarWidth, resizeChatPanel, resizeSidebar } from "./state/layout";
+import { chatOpen, toggleChat } from "./state/chat";
+import { isChatShortcut } from "./components/chat/chatShortcut";
+import { isMac } from "./platform";
+import { ChatToggle, TabBar } from "./components/TabBar";
 import { ConsolePicker, RenameConsoleDialog } from "./components/ConsoleDialogs";
 import { initializeConsoles } from "./state/consoles";
 import { TablePane } from "./components/TablePane";
@@ -42,7 +46,10 @@ export function App() {
     const handleKeyDown = (keyboardEvent: KeyboardEvent) => {
       if (!(keyboardEvent.metaKey || keyboardEvent.ctrlKey) || keyboardEvent.altKey) return;
       const pressedKey = keyboardEvent.key.toLowerCase();
-      if (pressedKey === "t") {
+      if (isChatShortcut(keyboardEvent, isMac)) {
+        keyboardEvent.preventDefault();
+        toggleChat();
+      } else if (pressedKey === "t") {
         keyboardEvent.preventDefault();
         openTabForCurrentProfile();
       } else if ((pressedKey === "f" && keyboardEvent.shiftKey) || (pressedKey === "o" && !keyboardEvent.shiftKey)) {
@@ -60,10 +67,10 @@ export function App() {
 
   const currentTab = activeTab();
   return (
-    <div class="flex h-full bg-canvas pb-2 pr-2">
+    <div class="relative flex h-full bg-canvas pb-2 pr-2">
       <Sidebar />
       <Splitter orientation="vertical" onDrag={resizeSidebar} onDragEnd={persistSidebarWidth} />
-      <main class="flex min-w-0 flex-1 flex-col">
+      <main class={`flex flex-1 flex-col ${chatOpen.value ? "min-w-[240px]" : "min-w-0"}`}>
         <TabBar />
         {loadError && <div class="bg-danger/15 px-3 py-1 text-danger">Failed to load profiles: {loadError}</div>}
         {profilesLoaded.value && editorTabs.value.map((editorTab) => (
@@ -76,6 +83,13 @@ export function App() {
         {!currentTab && profilesLoaded.value && <Home />}
       </main>
       {historyOpen.value && currentTab && <HistoryPanel profileId={currentTab.profileId} />}
+      {chatOpen.value && (
+        <>
+          <Splitter orientation="vertical" testId="chat-splitter" onDrag={resizeChatPanel} onDragEnd={persistChatPanelWidth} />
+          <ChatPanel />
+        </>
+      )}
+      <ChatToggle />
       {activityDialog.value && <ActivityDialog key={activityDialog.value.profileId} profileId={activityDialog.value.profileId} />}
       <AppDialog />
       <ConsolePicker />

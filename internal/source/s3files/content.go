@@ -39,6 +39,9 @@ func (source *Source) ReadFile(ctx context.Context, filePath string) (core.FileC
 		return core.FileContent{}, errors.New("name a file, not a folder")
 	}
 	key := source.prefix + filePath
+	if !source.allows(source.bucket, key) {
+		return core.FileContent{}, errOutsideFolder
+	}
 	head, err := source.client.HeadObject(ctx, &s3.HeadObjectInput{Bucket: &source.bucket, Key: &key})
 	if err != nil {
 		// a HEAD has no body, so a missing file looks like a missing bucket

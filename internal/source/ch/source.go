@@ -82,14 +82,30 @@ func Open(ctx context.Context, profile core.Profile, password string, databaseOv
 	}
 	if err := connection.Ping(ctx); err != nil {
 		_ = connection.Close()
-		return nil, err
+		return nil, explainStrictReadOnly(err)
 	}
 	serverVersion, err := connection.ServerVersion()
 	if err != nil {
 		_ = connection.Close()
-		return nil, err
+		return nil, explainStrictReadOnly(err)
+	}
+	if profile.ReadOnly && options.Protocol == clickhouse.Native {
+		// over native the ping sends no settings, so a user that may not change any would only fail later
+		if err := connection.Exec(ctx, "select 1"); err != nil {
+			_ = connection.Close()
+			return nil, explainStrictReadOnly(err)
+		}
 	}
 	return &Source{options: *options, connection: connection, serverVersion: serverVersion.String(), readOnly: profile.ReadOnly}, nil
+}
+
+// explainStrictReadOnly says what to do about a user whose own settings have readonly = 1: that forbids every setting,
+// also the row cap and the time limit dbpad sends.
+func explainStrictReadOnly(err error) error {
+	if strings.Contains(err.Error(), "setting in readonly mode") {
+		return fmt.Errorf("this ClickHouse user has readonly = 1, which forbids the limits dbpad sets; use a user with only SELECT grants, or readonly = 2: %w", err)
+	}
+	return err
 }
 
 // OpenSession opens a dedicated connection. Over the native protocol the
@@ -189,6 +205,15 @@ func (session *Session) Query(ctx context.Context, request core.QueryRequest, si
 		session.mutex.Unlock()
 		return core.QuerySummary{}, core.ErrReadOnlyOverride
 	}
+	if request.Guard != nil {
+		if guardErr := checkGuarded(request); guardErr != nil {
+			session.mutex.Unlock()
+			return core.QuerySummary{}, guardErr
+		}
+		if request.Guard.Explain {
+			request.SQL = "EXPLAIN indexes = 1 " + request.SQL
+		}
+	}
 	session.runningQueryID = request.QueryID
 	session.mutex.Unlock()
 	defer func() {
@@ -216,10 +241,14 @@ func (session *Session) Query(ctx context.Context, request core.QueryRequest, si
 		return core.QuerySummary{}, session.connection.Exec(execCtx, request.SQL)
 	}
 
-	queryOptions = append(queryOptions, clickhouse.WithSettings(clickhouse.Settings{
+	querySettings := clickhouse.Settings{
 		"max_result_rows":      request.RowCap + 1,
 		"result_overflow_mode": "break",
-	}))
+	}
+	if request.Guard != nil {
+		session.addGuardSettings(querySettings, request.Guard)
+	}
+	queryOptions = append(queryOptions, clickhouse.WithSettings(querySettings))
 	rows, err := session.connection.Query(clickhouse.Context(ctx, queryOptions...), request.SQL)
 	if err != nil {
 		return core.QuerySummary{}, err

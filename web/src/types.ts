@@ -1,3 +1,79 @@
+/** Provider ids are opaque; `name` is what is shown. */
+export interface ChatProviderStatus {
+  id: string;
+  name: string;
+  /** The user set it up: saved a key, or turned on a provider that needs none. */
+  hasKey: boolean;
+  /** False for Claude Code, which runs on this computer with its own login. */
+  usesKey: boolean;
+}
+
+export interface ChatStatus {
+  providers: ChatProviderStatus[];
+  /** With `model`, the default for the very first chat. */
+  provider: string;
+  model: string;
+}
+
+/** A model and who serves it; the two are always sent together. */
+export interface ChatModelChoice {
+  provider: string;
+  model: string;
+}
+
+export interface ChatModel {
+  id: string;
+  displayName: string;
+}
+
+/** The models of one provider that has a key; `error` says why its list could not be read. */
+export interface ChatProviderModels {
+  id: string;
+  name: string;
+  models: ChatModel[];
+  error: string;
+}
+
+/** A saved chat, without its turns. */
+export interface ChatSummary {
+  id: string;
+  title: string;
+  provider: string;
+  model: string;
+  updatedAt: string;
+  running: boolean;
+}
+
+/** One finished turn as saved: the question and the stream's lines without "started", text deltas merged. */
+export interface SavedChatTurn {
+  text: string;
+  events: ChatStreamEvent[];
+}
+
+export interface ChatMessageRequest {
+  /** "" starts a new chat. */
+  conversationId: string;
+  text: string;
+  /** Provider and model are stored on the chat. */
+  provider: string;
+  model: string;
+  /** The active tab's connection, only a hint; "" without a tab. */
+  profileId: string;
+  database: string;
+}
+
+/** One NDJSON line of `POST /api/chat/messages` (docs/api.md). */
+export type ChatStreamEvent =
+  | { type: "started"; conversationId: string; title?: string }
+  | { type: "text"; text: string }
+  | {
+    type: "tool"; id: string; name: string; connection?: string; production?: boolean; database?: string;
+    sql?: string; detail?: string;
+  }
+  | { type: "toolResult"; id: string; error?: string; rows?: number; incomplete?: string; durationMs?: number }
+  | { type: "done"; notice?: string; contextTokens?: number }
+  | { type: "error"; message: string; stopped?: boolean };
+
 export type Kind = "postgres" | "clickhouse" | "redis" | "s3";
 export type ConnectionEnvironment = "dev" | "local";
 export type S3Engine = "" | "dbpad";
@@ -24,6 +100,10 @@ export interface Profile {
   environment?: ConnectionEnvironment;
   origin: "shared" | "personal";
   hasPassword: boolean;
+  /** What AI access connects as: a database or Redis ACL user without write rights; S3: a read-only access key ID. */
+  readOnlyUser?: string;
+  aiAccess: boolean;
+  hasReadOnlyPassword: boolean;
 }
 
 /** Editable connection fields (the backend's ProfileInput). */
@@ -34,6 +114,8 @@ export interface ProfileInput {
   port: number;
   database: string;
   user: string;
+  /** What AI access connects as (see Profile.readOnlyUser). */
+  readOnlyUser?: string;
   tls: boolean;
   protocol?: "http" | "native" | "";
   region?: string;
@@ -87,6 +169,8 @@ export interface HistoryEntry {
   rowsReturned: number;
   rowsAffected: number;
   errorMessage: string;
+  /** "ai" = run by an AI tool. */
+  origin?: string;
 }
 
 export type CellValue = null | boolean | number | string | CellValue[] | { [key: string]: CellValue };

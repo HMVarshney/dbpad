@@ -47,6 +47,9 @@ type Profile struct {
 	Database string `yaml:"database" json:"database"`
 	User     string `yaml:"user" json:"user"`
 	TLS      bool   `yaml:"tls" json:"tls"`
+	// ReadOnlyUser is an optional second user without write rights (on S3 the ID of a read-only access key). AI access
+	// connects as this user; its password (S3: the secret key) is stored under ReadOnlyUserSecretID.
+	ReadOnlyUser string `yaml:"read_only_user,omitempty" json:"readOnlyUser,omitempty"`
 	// Protocol is ClickHouse-only: "native" (default) or "http".
 	Protocol string `yaml:"protocol,omitempty" json:"protocol,omitempty"`
 	ReadOnly bool   `yaml:"-" json:"readOnly"` // read from YAML by internal/profiles (defaults to Prod)
@@ -62,6 +65,9 @@ type Profile struct {
 	// Origin is where the profile came from: "shared" or "personal".
 	Origin string `yaml:"-" json:"origin"`
 }
+
+// ReadOnlyUserSecretID is the keychain entry for the password of a profile's ReadOnlyUser.
+func ReadOnlyUserSecretID(profileID string) string { return profileID + ":read-only" }
 
 // Source is an open connection to one profile (and, for SQL kinds, one database).
 type Source interface {
@@ -99,6 +105,8 @@ type QueryRequest struct {
 	RowCap int
 	// Params are bound by name; never interpolated into SQL text.
 	Params map[string]any
+	// Guard, when set, runs the statement under the rules for model-written SQL (see QueryGuard).
+	Guard *QueryGuard
 }
 
 // DefaultRowCap applies when a request leaves RowCap at zero.

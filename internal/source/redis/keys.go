@@ -13,14 +13,16 @@ import (
 const (
 	defaultKeyPageCount = 1000
 	maxKeyPageCount     = 5000
-	// scanBatchSize is the COUNT hint of each SCAN call.
+	// scanBatchSize is the largest COUNT hint of a SCAN call; a smaller page uses its own size, so that it stays small.
 	scanBatchSize = 1000
-	// maxScanCalls bounds the work of one page: a sparse MATCH on a huge keyspace returns what it found so far.
-	maxScanCalls = 50
+	// maxScannedKeys bounds the work of one page: a sparse MATCH on a huge keyspace returns what it found so far.
+	maxScannedKeys = 50_000
+	// maxScanCalls bounds the round trips of a small page.
+	maxScanCalls = 100
 )
 
-// ScanKeys repeats SCAN cursor [MATCH match] COUNT 1000 until at least request.Count keys are gathered, 50
-// calls were made or the scan ended; then TYPE and PTTL for the page in one pipeline. Never KEYS.
+// ScanKeys repeats SCAN cursor [MATCH match] COUNT n until at least request.Count keys are gathered, about 50,000
+// were looked at or the scan ended; then TYPE and PTTL for the page in one pipeline. Never KEYS.
 func (source *Source) ScanKeys(ctx context.Context, request core.KeyScanRequest) (core.KeyPage, error) {
 	ctx, cancel := withTimeout(ctx)
 	defer cancel()
@@ -41,8 +43,9 @@ func (source *Source) ScanKeys(ctx context.Context, request core.KeyScanRequest)
 
 	pageKeys := make([]string, 0, wantedKeys)
 	seenKeys := map[string]bool{} // SCAN may return a key more than once
-	for call := 0; call < maxScanCalls; call++ {
-		scannedKeys, nextCursor, err := source.redisClient.Scan(ctx, cursor, match, scanBatchSize).Result()
+	batchSize := min(wantedKeys, scanBatchSize)
+	for call := 0; call < min(maxScannedKeys/batchSize, maxScanCalls); call++ {
+		scannedKeys, nextCursor, err := source.redisClient.Scan(ctx, cursor, match, int64(batchSize)).Result()
 		if err != nil {
 			return core.KeyPage{}, err
 		}

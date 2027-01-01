@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds build/windows/dbpad.exe (64-bit Intel/AMD, Windows 10 or later) and a zip of it, on macOS or Linux.
+# Builds build/windows/dbpad.exe and dbpad-mcp.exe (64-bit Intel/AMD, Windows 10 or later) and a zip of them, on macOS or Linux.
 # Needs the mingw-w64 compiler, because DuckDB is C++: brew install mingw-w64
 set -euo pipefail
 repoRoot="$(cd "$(dirname "$0")/.." && pwd)"
@@ -78,6 +78,9 @@ RESOURCES
 
 CGO_ENABLED=1 GOOS=windows GOARCH=amd64 CC="$toolPrefix-gcc" CXX="$toolPrefix-g++" \
   go build -trimpath -tags production -ldflags "-s -w -H windowsgui -extldflags=-static" -o "$outputFolder/dbpad.exe" ./cmd/dbpad
+# a console program (AI tools talk to it over stdin/stdout)
+CGO_ENABLED=1 GOOS=windows GOARCH=amd64 CC="$toolPrefix-gcc" CXX="$toolPrefix-g++" \
+  go build -trimpath -ldflags "-s -w -extldflags=-static -X main.version=$appVersion" -o "$outputFolder/dbpad-mcp.exe" ./cmd/dbpad-mcp
 cp LICENSE THIRD_PARTY_NOTICES.txt "$outputFolder/"
-(cd "$outputFolder" && zip -q "dbpad-$appVersion-windows-x64.zip" dbpad.exe LICENSE THIRD_PARTY_NOTICES.txt)
+(cd "$outputFolder" && zip -q "dbpad-$appVersion-windows-x64.zip" dbpad.exe dbpad-mcp.exe LICENSE THIRD_PARTY_NOTICES.txt)
 echo "built $repoRoot/$outputFolder/dbpad-$appVersion-windows-x64.zip"

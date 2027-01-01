@@ -61,24 +61,31 @@ export async function importConnections(submissions: readonly ProfileSubmission[
   return failures;
 }
 
-export async function createConnection(profileSubmission: ProfileSubmission): Promise<void> {
-  const createdProfile = await createProfile(profileSubmission);
-  await reloadProfiles();
+/**
+ * Only creates: the form has more to save before the list is reloaded and a console opens, and it must learn the
+ * new id even when one of those fails, so that saving again does not create a second connection.
+ */
+export function createConnection(profileSubmission: ProfileSubmission): Promise<Profile> {
+  return createProfile(profileSubmission);
+}
+
+export async function openFirstConsole(createdProfile: Profile): Promise<void> {
   await startNewConsole(createdProfile);
 }
 
-export async function updateConnection(profileId: string, profileSubmission: ProfileSubmission): Promise<void> {
+/** Does not reload the list: the form does, once everything it has to save is saved. */
+export async function updateConnection(profileId: string, profileSubmission: ProfileSubmission): Promise<Profile> {
   cancelBatchesForProfile(profileId);
-  await updateProfile(profileId, profileSubmission);
+  const updatedProfile = await updateProfile(profileId, profileSubmission);
   // the server may have dropped its cached listings (different server); the next expand fetches again
   forgetExplorerProfile(profileId);
-  await reloadProfiles();
   for (const editorTab of editorTabs.value) {
     if (editorTab.profileId !== profileId) continue;
     // the server restarted the session: any open transaction was rolled back
     runtimeFor(editorTab.id).settingsChangedNotice.value = true;
     runtimeFor(editorTab.id).inTransaction.value = false;
   }
+  return updatedProfile;
 }
 
 /** Asks for confirmation, deletes the profile on the server, then closes its tabs. Returns false when cancelled. */

@@ -209,3 +209,83 @@ Hard-to-reverse decisions, oldest first. Append only; format and rules: the deci
 - **By:** user (CSV and common file types); AI (design), shown to the user before building
 - **Replaces:** the Parquet-only part of "S3 connections query Parquet files in place; DuckDB runs the SQL" (2026-12-24)
 - **Check:** `internal/source/s3files/duck_test.go`, `duck_s3_test.go`, `formats_test.go`.
+
+## 2027-01-01 — AI access through a local MCP server, opt-in per person and connection
+- **Decision:** AI tools reach connections through `dbpad-mcp`, a separate stdio program shipped in the app and built on `internal/aitools`; it opens no port. v1 covers Postgres and ClickHouse. Access is off until the person turns it on for a connection; that choice is stored in their own `settings.yaml`, never in a profile file. It uses the official MCP Go SDK (new dependency).
+- **Why:** One safe way in for every AI client, without a second copy of the connection, keychain and safety code. A shared team file must not open someone's databases to an AI provider.
+- **Rejected:** a separate repository (Go cannot import `internal/`, and the safety code would drift); a chat panel first; a network listener.
+- **By:** user (AI access built into dbpad, MCP), AI (separate program, opt-in per person), accepted by user
+- **Replaces:** none
+- **Check:** `internal/aitools` TestAccessIsOptInAndLive; `cmd/dbpad-mcp` TestOverStdio
+
+## 2027-01-01 — AI statements are guarded, and connect as a read-only database user
+- **Decision:** A connection can have a second, read-only database user; AI access connects as that user, and production connections require one. Every AI statement is a single reading statement in server-enforced read-only mode with a time, row and scan limit, also on writable connections, and is recorded in the history as AI.
+- **Why:** The read-only mode of the editor is an accident guard: a write got through after `set_config()`, and on ClickHouse `url()` and `SETTINGS` still worked. Database rights are the only real boundary; the checks are a backstop.
+- **Rejected:** relying on SQL checks alone; writes by AI tools.
+- **By:** user (read-only user per connection), AI (guard, required on production), accepted by user
+- **Replaces:** none
+- **Check:** `internal/source/pg/guarded_test.go`, `internal/source/ch/guarded_test.go`, `internal/aitools` TestPostgresAsReadOnlyUser
+
+## 2027-01-01 — AI tools may list tables of any one database they name
+- **Decision:** The AI tools list and describe tables only within one named database (or the connection's default), read live and not written to the explorer's cache. They do not know which databases are selected in the sidebar.
+- **Why:** The selection is UI state the separate program cannot see; the rule exists to avoid server-wide catalog reads, which this keeps.
+- **Rejected:** server-wide listings; sharing the explorer's cache (it belongs to the main user, who may see more).
+- **By:** AI, shown to the user before building
+- **Replaces:** none (an exception, for AI tools only, to loading metadata only for selected databases)
+- **Check:** none
+
+## 2027-01-01 — Outside production, AI access may use the connection's own user
+- **Decision:** The read-only user is required only on production connections. On development and local ones the form offers "Same user" (the default) or "Read-only user". The form asks for the user once AI access is turned on, and does not save a chosen or required read-only user left empty.
+- **Why:** A second database user is not worth setting up for a development or local database.
+- **Rejected:** falling back to the connection's own user silently when the field is empty.
+- **By:** user
+- **Replaces:** none (spells out "AI statements are guarded, and connect as a read-only database user")
+- **Check:** `web/src/state/aiAccess.test.ts`
+
+## 2027-01-01 — The in-app chat is an MCP client of dbpad-mcp and uses the user's own Claude API key
+- **Decision:** The chat panel calls the Claude API directly (official Go SDK, new dependency; Claude Opus 5.6) with an API key each user enters, kept in the Keychain. Its tools come from a `dbpad-mcp` process dbpad starts, and it can use all connections with AI access on. Chats are kept in memory only.
+- **Why:** One way in for all AI tools, so the limits cannot differ. Everyone who installs dbpad can use it. Questions often need more than one connection. Query results should not pile up on disk.
+- **Rejected:** calling `internal/aitools` directly (a second way in); one connection per chat; running the installed Claude Code; several providers; Anthropic-hosted agents (keep the session, with query results, on their side).
+- **By:** user (API key, several connections, only through MCP); AI (model, memory only), shown to the user while building
+- **Replaces:** none
+- **Check:** `internal/aichat/aichat_test.go`
+
+## 2027-01-01 — Chats are saved until the user deletes them, and the user picks the model
+- **Decision:** Chats are saved in the local SQLite store (`chats`, `chat_turns`), unencrypted and including the query results Claude received, until the user deletes them; deleting overwrites the data (`secure_delete`, log truncated). There can be many chats, each with its own model from Anthropic's model list; Claude Opus 5.6 is only the default.
+- **Why:** The user keeps one chat per piece of work and wants to come back to it.
+- **Rejected:** chats in memory only; a fixed model.
+- **By:** user (saved until deleted, several chats, any Anthropic model); AI (SQLite store, overwriting on delete), told to the user
+- **Replaces:** the "in memory only" and single-model parts of "2027-01-01 — The in-app chat is an MCP client of dbpad-mcp and uses the user's own Claude API key"
+- **Check:** `internal/aichat/aichat_test.go` (TestChatsAreSavedUntilDeleted)
+
+## 2027-01-01 — The chat can also use OpenAI
+- **Decision:** The chat has two providers, Anthropic and OpenAI, each with the user's own key in the Keychain; models are listed per provider. OpenAI is used through its official Go SDK (new dependency) and the Responses API with `store: false`. Each turn is saved in its provider's format and translated, without reasoning, when another provider continues the chat.
+- **Why:** The user wants to use either. Query results should not be stored at OpenAI more than necessary. Keeping each provider's own format lets its models reuse their reasoning.
+- **Rejected:** one common format for all turns (loses reasoning); starting a new chat for each provider; OpenAI's stored conversations.
+- **By:** user (OpenAI, models listed by provider); AI (SDK, `store: false`, switching within a chat), told to the user before building
+- **Replaces:** the rejection of several providers in "2027-01-01 — The in-app chat is an MCP client of dbpad-mcp and uses the user's own Claude API key", and "from Anthropic's model list" in "2027-01-01 — Chats are saved until the user deletes them, and the user picks the model"
+- **Check:** `internal/aichat/openai_test.go`
+
+## 2027-01-01 — AI access covers Redis and S3
+- **Decision:** AI access also works for Redis and S3. On Redis there are only typed tools (list databases and keys, read one key), no commands. On S3 the tools list, describe and read files and run DuckDB SQL, only inside the connection's own bucket and folder. Production needs a read-only user there too: a Redis ACL user, or a read-only S3 access key. `dbpad-mcp` therefore contains DuckDB.
+- **Why:** The user wants the AI to reach every kind of source. Some Redis commands that only read show the server's password (`CONFIG GET`) or hold it up (`HGETALL` on a large key). An AWS login often reaches far more than the one folder the user opened.
+- **Rejected:** a tool for read-only Redis commands; the app's own S3 opener; dbpad's experimental SQL engine for AI tools; no read-only key on S3 because dbpad only reads there.
+- **By:** user (Redis and S3); AI (the limits, DuckDB in `dbpad-mcp`), told to the user before building
+- **Replaces:** none (extends "AI statements are guarded, and connect as a read-only database user")
+- **Check:** `internal/source/s3files/confined_test.go`, `internal/aitools/keysfiles_test.go`
+
+## 2027-01-01 — AI tools can search the query history
+- **Decision:** `dbpad-mcp` has a `search_history` tool: statement, time, duration, row counts, error and who ran it, for the user's own runs and those of AI tools, on connections with AI access on. Results are not in the history and so not in the answer. Statements and errors that could contain a password or key are left out, by pattern. Reading the history is not recorded in it. The in-app chat gets the tool too, because it uses the same program.
+- **Why:** The user wants Claude Code to use earlier queries. What it reads goes to the AI provider, and statements can contain credentials (`CREATE USER`, `s3('…', key, secret)`).
+- **Rejected:** the history of every connection (would pass by the switch per connection); SQL on the history database (it also holds the chats and cached listings); masking only the secret within a statement (one missed form shows it).
+- **By:** user (access to the history); AI (the limits), told to the user before building
+- **Replaces:** none
+- **Check:** `internal/aitools/history_test.go`
+
+## 2027-01-01 — The chat can use the installed Claude Code instead of an API key
+- **Decision:** Claude Code is a third chat provider. dbpad runs the user's own, unmodified `claude --print`, signed in by the user in Claude Code itself. It is off until the user turns it on. The run has no built-in tools, only `dbpad-mcp`, ignores the user's Claude Code settings, and saves no session; the chat stays in dbpad's store and is sent again as text with each question.
+- **Why:** The user wants the chat on their Claude plan instead of API billing. Anthropic's legal page does not let other apps offer a Claude.ai login or handle its credentials, but leaves users free to sign in to the unmodified Claude Code with their plan; whether an app may start it for them is not said outright.
+- **Rejected:** reading Claude Code's token to call the API (against the terms); the Agent SDK with a plan login (needs approval); `--resume` sessions (query results would stay in Claude Code's own files after a chat is deleted here).
+- **By:** user (Claude Code in the chat); AI (isolation, no sessions, off by default), told to the user before building
+- **Replaces:** none (extends "2027-01-01 — The chat can also use OpenAI")
+- **Check:** `internal/aichat/claudecode_test.go`

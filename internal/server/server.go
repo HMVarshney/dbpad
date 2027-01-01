@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"dbpad/internal/aichat"
 	"dbpad/internal/consoles"
 	"dbpad/internal/core"
 	"dbpad/internal/jobs"
@@ -73,6 +74,12 @@ type Config struct {
 	StaticFiles fs.FS
 	// Settings is settings.yaml (the Postgres binaries folder); nil = defaults only.
 	Settings SettingsStore
+	// AICommand is the path of the dbpad-mcp program ("" = not installed next to the app).
+	AICommand string
+	// AIArguments make dbpad-mcp read the same files as this app, when they are not the default ones.
+	AIArguments []string
+	// Chat answers questions with Claude; nil = the chat endpoints answer 503.
+	Chat *aichat.Service
 	// Dialogs are the native open/save dialogs (main.go passes the Wails ones).
 	Dialogs FileDialogs
 	// SetClipboard puts text on the system clipboard; nil = no window (tests).
@@ -128,6 +135,19 @@ func New(config Config) http.Handler {
 	mux.HandleFunc("DELETE /api/profiles/{id}", apiServer.handleDeleteProfile)
 	mux.HandleFunc("PUT /api/profiles/{id}/password", apiServer.handleSetPassword)
 	mux.HandleFunc("GET /api/profiles/{id}/password", apiServer.handleGetPassword)
+	mux.HandleFunc("PUT /api/profiles/{id}/read-only-password", apiServer.handleSetReadOnlyPassword)
+	mux.HandleFunc("PUT /api/profiles/{id}/ai-access", apiServer.handleSetAIAccess)
+	mux.HandleFunc("GET /api/ai-access", apiServer.handleAIAccess)
+	mux.HandleFunc("GET /api/chat", apiServer.handleChatStatus)
+	mux.HandleFunc("PUT /api/chat/key", apiServer.handleSetChatKey)
+	mux.HandleFunc("PUT /api/chat/claude-code", apiServer.handleUseClaudeCode)
+	mux.HandleFunc("POST /api/chat/messages", apiServer.streamed(apiServer.handleChatMessage))
+	mux.HandleFunc("POST /api/chat/stop", apiServer.handleChatStop)
+	mux.HandleFunc("GET /api/chat/models", apiServer.handleChatModels)
+	mux.HandleFunc("GET /api/chats", apiServer.handleListChats)
+	mux.HandleFunc("GET /api/chats/{chatId}", apiServer.handleGetChat)
+	mux.HandleFunc("PATCH /api/chats/{chatId}", apiServer.handleUpdateChat)
+	mux.HandleFunc("DELETE /api/chats/{chatId}", apiServer.handleDeleteChat)
 	mux.HandleFunc("POST /api/clipboard", apiServer.handleSetClipboard)
 	mux.HandleFunc("POST /api/statements", apiServer.handleStatements)
 	mux.HandleFunc("POST /api/query", apiServer.streamed(apiServer.handleQuery))

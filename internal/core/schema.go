@@ -77,6 +77,9 @@ type ObjectsRequest struct {
 	// Schema scopes Postgres (required).
 	Schema        string
 	IncludeSystem bool
+	// NameContains, on ClickHouse only, lets the server pick the tables whose name contains it, in any case. Such a result
+	// is not a whole listing and must not be cached.
+	NameContains string
 	// Limit is the most objects returned; 0 means DefaultObjectLimit.
 	Limit int
 }

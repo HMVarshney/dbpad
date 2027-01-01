@@ -3,6 +3,7 @@
 // Starts with ZERO profiles. --seed adds the old test profiles (Local PG, Prod PG, Prod RW, ClickHouse);
 // The seed also has two Redis profiles: "Local Redis" and "Prod Redis" (prod, writable); data and rules are in mock-redis.mjs.
 // --s3 adds one S3 profile, listed last, with invented files (mock-files.mjs).
+// --ai turns AI access on for Local PG, ClickHouse, Prod RW, Local Redis and an S3 "Sample Bucket" (with --seed); the chat routes are in mock-chat.mjs.
 // --shared adds one shared (team) profile "Team DB" for the 403/read-only tests.
 // /api/profiles POST/PUT/DELETE/test are in-memory: duplicate names -> 400, test is ok only for host 127.0.0.1
 // (host "127.0.0.2" answers ok with a ClickHouse version warning), PUT/POST bodies are echoed at GET /dev/last-profile-body.
@@ -32,6 +33,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { MOCK_TABLES, TABLE_TAB_PATTERN, foreignKeyRequests, foreignKeysFor, tableOrderBy } from "./mock-tables.mjs";
 import { handleDumpRequest, handleFileWrite } from "./mock-dump.mjs";
+import { handleChatRequest } from "./mock-chat.mjs";
 import { handleConsoleRequest } from "./mock-consoles.mjs";
 import { handleFilesRequest, s3Profile } from "./mock-files.mjs";
 import { handleRedisRequest } from "./mock-redis.mjs";
@@ -55,11 +57,27 @@ const profiles = [
   ...(process.argv.includes("--shared") ? [sharedProfile] : []),
   ...(process.argv.includes("--s3") ? [s3Profile] : []),
 ];
+if (process.argv.includes("--ai")) {
+  if (!profiles.includes(s3Profile)) profiles.push(s3Profile);
+  for (const profile of profiles) {
+    if (!["pg-local", "ch-1", "pg-prod-rw", "redis-local", "s3-local"].includes(profile.id)) continue;
+    profile.aiAccess = true;
+    if (profile.prod) profile.readOnlyUser = "reader";
+  }
+}
 const savedPasswords = new Map();
+const aiAccessLog = [];
+let failNextReadOnlyPassword = false;
+const supportsAiAccess = (kind) => ["postgres", "clickhouse", "redis", "s3"].includes(kind);
+// like the server, a saved read-only password is only reported while there is a user it belongs to
+const withAiFields = (profile) => ({ aiAccess: false, ...profile, hasReadOnlyPassword: Boolean(profile.readOnlyUser && profile.hasReadOnlyPassword) });
 let clipboardText = "";
 let lastProfileBody = null;
 let nextProfileNumber = 1;
-const history = [];
+// --seed starts with one statement an AI tool ran, for the "AI" label in the history panel
+const history = process.argv.includes("--seed")
+  ? [{ id: 1, profileId: "pg-local", database: "", statement: "SELECT count(*) FROM users", startedAt: new Date().toISOString(), durationMs: 4, rowsReturned: 1, rowsAffected: 0, errorMessage: "", origin: "ai" }]
+  : [];
 const queryLog = [];
 const sessionCloses = [];
 // Session ids with an open transaction: BEGIN opens, COMMIT/ROLLBACK closes; reported as `inTransaction` on done/error.
@@ -111,7 +129,33 @@ http.createServer(async (request, response) => {
   if ((await handleDumpRequest(request, response, url, body, profiles, sendJson)) !== false) return;
   if (await handleRedisRequest(request, response, url, body, profiles, sendJson)) return;
   if (await handleConsoleRequest(request, response, url, body, profiles, sendJson)) return;
-  if (url.pathname === "/api/profiles" && request.method === "GET") return sendJson(response, 200, { profiles });
+  if (await handleChatRequest(request, response, url, body, sendJson, history)) return;
+  if (url.pathname === "/api/profiles" && request.method === "GET") return sendJson(response, 200, { profiles: profiles.map(withAiFields) });
+  // AI access: both routes work for shared connections too; /dev/ai-access-log records what was sent, /dev/fail-read-only-password fails the next one
+  if (url.pathname === "/api/ai-access" && request.method === "GET") return sendJson(response, 200, { command: "/Applications/dbpad.app/Contents/MacOS/dbpad-mcp", arguments: ["-shared-profiles", "/example/team.yaml"] });
+  if (url.pathname === "/dev/ai-access-log") return sendJson(response, 200, aiAccessLog);
+  if (url.pathname === "/dev/fail-read-only-password") { failNextReadOnlyPassword = true; return sendJson(response, 200, {}); }
+  const aiSettingMatch = /^\/api\/profiles\/([^/]+)\/(read-only-password|ai-access)$/.exec(url.pathname);
+  if (aiSettingMatch && request.method === "PUT") {
+    const aiProfile = profiles.find((candidate) => candidate.id === decodeURIComponent(aiSettingMatch[1]));
+    if (!aiProfile) return sendJson(response, 404, { message: "unknown profile" });
+    aiAccessLog.push({ profileId: aiProfile.id, route: aiSettingMatch[2], body });
+    if (aiSettingMatch[2] === "read-only-password") {
+      if (failNextReadOnlyPassword) { failNextReadOnlyPassword = false; return sendJson(response, 500, { message: "could not save the password (mock)" }); }
+      aiProfile.hasReadOnlyPassword = body.password !== "";
+    } else {
+      if (!supportsAiAccess(aiProfile.kind)) return sendJson(response, 400, { message: "this kind of connection has no AI access" });
+      if (body.enabled && aiProfile.prod && !aiProfile.readOnlyUser) return sendJson(response, 400, { message: "a production connection needs a read-only user for AI access" });
+      aiProfile.aiAccess = body.enabled;
+    }
+    response.writeHead(204);
+    return response.end();
+  }
+  if (["/api/profiles", "/api/profiles/test"].includes(url.pathname) || /^\/api\/profiles\/[^/]+$/.test(url.pathname)) {
+    if (["POST", "PUT"].includes(request.method) && body.readOnlyUser !== undefined && !supportsAiAccess(body.kind)) {
+      return sendJson(response, 400, { message: "this kind of connection has no read-only user" });
+    }
+  }
   if (url.pathname === "/dev/explorer-log") return sendJson(response, 200, explorerLog);
   if (url.pathname === "/dev/refresh-counts") return sendJson(response, 200, refreshCounts);
   if (url.pathname === "/dev/index-log") return sendJson(response, 200, indexLog);
@@ -144,7 +188,7 @@ http.createServer(async (request, response) => {
     const { password, ...profileFields } = body;
     const createdProfile = { readOnly: false, ...profileFields, id: `p-${nextProfileNumber++}`, origin: "personal", hasPassword: Boolean(password) };
     profiles.push(createdProfile);
-    return sendJson(response, 201, createdProfile);
+    return sendJson(response, 201, withAiFields(createdProfile));
   }
   const profileMatch = /^\/api\/profiles\/([^/]+)$/.exec(url.pathname);
   if (profileMatch && ["PUT", "DELETE"].includes(request.method)) {
@@ -155,10 +199,11 @@ http.createServer(async (request, response) => {
     lastProfileBody = body;
     if (profiles.some((profile) => profile.id !== existingProfile.id && profile.name === body.name)) return sendJson(response, 400, { message: `a connection named "${body.name}" already exists` });
     const { password, ...profileFields } = body;
+    delete existingProfile.readOnlyUser;
     Object.assign(existingProfile, profileFields);
     if (password === "") existingProfile.hasPassword = false;
     else if (password !== undefined) existingProfile.hasPassword = true;
-    return sendJson(response, 200, existingProfile);
+    return sendJson(response, 200, withAiFields(existingProfile));
   }
   if (url.pathname === "/dev/last-profile-body") return sendJson(response, 200, lastProfileBody);
   if (url.pathname.endsWith("/password") && request.method === "GET") return sendJson(response, 200, { password: savedPasswords.get(url.pathname.split("/")[3]) ?? "mock-p@ss" });

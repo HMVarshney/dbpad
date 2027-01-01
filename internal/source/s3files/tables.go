@@ -134,6 +134,9 @@ func (source *Source) files(ctx context.Context, name string) (resolved, error) 
 	if rest, absolute := strings.CutPrefix(name, "s3://"); absolute {
 		bucket, key, _ = strings.Cut(rest, "/")
 	}
+	if !source.allows(bucket, key) {
+		return resolved{}, errOutsideFolder
+	}
 	cacheKey := bucket + "\x00" + key
 	source.mutex.Lock()
 	cached, found := source.listings[cacheKey]
@@ -142,6 +145,11 @@ func (source *Source) files(ctx context.Context, name string) (resolved, error) 
 		files, root, format, err := source.resolve(ctx, bucket, key, name)
 		if err != nil {
 			return resolved{}, err
+		}
+		for _, file := range files {
+			if !source.allows(bucket, file.Key) {
+				return resolved{}, errOutsideFolder
+			}
 		}
 		cached = listing{files: files, root: root, format: format, at: time.Now()}
 		source.mutex.Lock()
@@ -271,6 +279,8 @@ func (source *Source) resolve(ctx context.Context, bucket, key, name string) (fi
 }
 
 var errArchived = errors.New("archived in Glacier")
+
+var errOutsideFolder = errors.New("only files in the connection's own folder can be read")
 
 // archivedError: reading part of a table would silently leave rows out, so it is refused.
 func archivedError(name string, count int) error {

@@ -139,6 +139,9 @@ func (session *Session) runStatement(ctx context.Context, request core.QueryRequ
 	if session.readOnly && overridesReadOnly(request.SQL) {
 		return core.QuerySummary{}, core.ErrReadOnlyOverride
 	}
+	if request.Guard != nil {
+		return session.runGuarded(ctx, request, sink)
+	}
 	statementText := request.SQL
 	arguments := []any{pgx.QueryExecModeSimpleProtocol}
 	if len(request.Params) > 0 {

@@ -1,7 +1,9 @@
+import type { AiAccessProgram } from "./state/aiAccess";
 import type {
   ActivityEntry, ConnectionTestResult, ConsoleConflict, ConsoleDocument, ConsoleInfo, DatabasesResult, EditRequest, ForeignKeys, EditResult, EditTarget, HistoryEntry, Kind, ObjectDefinition,
   ObjectDescription, ObjectRef, ObjectsResult, Profile, ProfileSubmission, ReadEstimate, RunRequest, SchemasResult, SearchResult,
   Statement, StreamEvent, TestSubmission, DialogFilter, DumpInspection, ExportDataRequest, ExportDumpRequest, JobEvent, JobStartResult,
+  ChatMessageRequest, ChatModelChoice, ChatProviderModels, ChatStatus, ChatStreamEvent, ChatSummary, SavedChatTurn,
   RestoreRequest, ToolsResult, RedisCommandResult, RedisDatabasesResult, RedisEditRequest, RedisKeyDetail, RedisKeyPage,
   RedisValuePage, FileContent, FileDescription, FilePage,
 } from "./types";
@@ -55,6 +57,18 @@ export function setClipboard(text: string): Promise<void> {
 
 export function setProfilePassword(profileId: string, password: string): Promise<void> {
   return requestJson("PUT", `api/profiles/${encodeURIComponent(profileId)}/password`, { password });
+}
+
+export function setReadOnlyPassword(profileId: string, password: string): Promise<void> {
+  return requestJson("PUT", `api/profiles/${encodeURIComponent(profileId)}/read-only-password`, { password });
+}
+
+export function setAiAccess(profileId: string, enabled: boolean): Promise<void> {
+  return requestJson("PUT", `api/profiles/${encodeURIComponent(profileId)}/ai-access`, { enabled });
+}
+
+export function fetchAiAccessProgram(): Promise<AiAccessProgram> {
+  return requestJson("GET", "api/ai-access");
 }
 
 export function createProfile(profileSubmission: ProfileSubmission): Promise<Profile> {
@@ -159,6 +173,69 @@ export async function streamQuery(runRequest: RunRequest, onEvent: (streamEvent:
     const streamEvent = parseStreamEvent(line);
     if (streamEvent) onEvent(streamEvent);
   });
+}
+
+// ---------- AI chat ----------
+
+const CHAT_EVENT_TYPES: readonly string[] = ["started", "text", "tool", "toolResult", "done", "error"];
+
+function parseChatEvent(line: string): ChatStreamEvent | null {
+  const parsedLine: unknown = JSON.parse(line);
+  if (!parsedLine || typeof parsedLine !== "object" || !("type" in parsedLine)) return null;
+  return CHAT_EVENT_TYPES.includes(String((parsedLine as { type: unknown }).type)) ? parsedLine as ChatStreamEvent : null;
+}
+
+export function fetchChatStatus(): Promise<ChatStatus> {
+  return getJson("api/chat");
+}
+
+/** "" deletes the key. ApiError 400 when the provider rejects it or cannot be reached. */
+export function saveChatKey(provider: string, key: string): Promise<void> {
+  return requestJson("PUT", "api/chat/key", { provider, key });
+}
+
+/** ApiError 400 says why the Claude Code installed on this computer cannot be used. */
+export function saveUseClaudeCode(enabled: boolean): Promise<void> {
+  return requestJson("PUT", "api/chat/claude-code", { enabled });
+}
+
+/** Throws ApiError for non-2xx: 404 the chat is gone, 409 a turn is already running. */
+export async function streamChatMessage(
+  messageRequest: ChatMessageRequest, onEvent: (chatEvent: ChatStreamEvent) => void,
+): Promise<void> {
+  const requestOptions = { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(messageRequest) };
+  await streamLines("api/chat/messages", requestOptions, (line) => {
+    const chatEvent = parseChatEvent(line);
+    if (chatEvent) onEvent(chatEvent);
+  });
+}
+
+/** Aborting the fetch does not reach the Go side; only this stops a turn. */
+export function stopChat(conversationId: string): Promise<void> {
+  return requestJson("POST", "api/chat/stop", { conversationId });
+}
+
+/** The models of every provider that has a key. */
+export async function fetchChatModels(): Promise<ChatProviderModels[]> {
+  return (await getJson<{ providers: ChatProviderModels[] }>("api/chat/models")).providers;
+}
+
+/** The saved chats, the last used first. */
+export async function fetchChats(): Promise<ChatSummary[]> {
+  return (await getJson<{ chats: ChatSummary[] }>("api/chats")).chats;
+}
+
+export function fetchChat(chatId: string): Promise<{ chat: ChatSummary; turns: SavedChatTurn[] }> {
+  return getJson(`api/chats/${encodeURIComponent(chatId)}`);
+}
+
+export function updateChat(chatId: string, changes: { title?: string } | ChatModelChoice): Promise<void> {
+  return requestJson("PATCH", `api/chats/${encodeURIComponent(chatId)}`, changes);
+}
+
+/** Also stops the chat if it is answering. */
+export function deleteChat(chatId: string): Promise<void> {
+  return requestJson("DELETE", `api/chats/${encodeURIComponent(chatId)}`);
 }
 
 // ---------- object explorer ----------
