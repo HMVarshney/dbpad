@@ -246,6 +246,21 @@ func TestIndexSearchRanking(t *testing.T) {
 	if got := hitNames(search(core.SearchRequest{Query: "a_b"})); !equalStrings(got, []string{"analytics.a_b"}) {
 		t.Errorf("literal underscore: %v", got)
 	}
+	// multi-word fuzzy: every word must occur, in order, not necessarily adjoining.
+	if got := hitNames(search(core.SearchRequest{Query: "user events"})); !equalStrings(got, []string{"shop.user_events"}) {
+		t.Errorf("fuzzy multi-word: %v", got)
+	}
+	if got := hitNames(search(core.SearchRequest{Query: "page daily"})); !equalStrings(got, []string{"analytics.page_events_daily"}) {
+		t.Errorf("fuzzy multi-word, gap between words: %v", got)
+	}
+	// a single-word substring match still outranks a fuzzy multi-word one.
+	if got := hitNames(search(core.SearchRequest{Query: "events 2024"})); !equalStrings(got, []string{"shop.events_2024"}) {
+		t.Errorf("fuzzy multi-word exact-ish: %v", got)
+	}
+	// words out of order (relative to the name) must not match.
+	if got := hitNames(search(core.SearchRequest{Query: "daily page"})); len(got) != 0 {
+		t.Errorf("fuzzy multi-word, wrong order: want no match, got %v", got)
+	}
 	limited := search(core.SearchRequest{Query: "events", Limit: 3})
 	if !limited.Truncated || len(limited.Results) != 3 || limited.Results[0].Name != "events" {
 		t.Errorf("limit: %+v", limited)

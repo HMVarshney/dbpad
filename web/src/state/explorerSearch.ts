@@ -104,11 +104,82 @@ export function forgetSearch(profileId: string): void {
   savePersistedSearches(storage, persistedSearches.peek());
 }
 
+// ---------- recent searches (cached per connection) ----------
+
+export const RECENT_SEARCHES_STORAGE_KEY = "dbpad.explorerSearch.recent";
+export const MAX_RECENT_SEARCHES = 3;
+
+export type RecentSearches = Record<string, string[]>;
+
+export function loadRecentSearches(storage: KeyValueStorage): RecentSearches {
+  try {
+    const rawText = storage.getItem(RECENT_SEARCHES_STORAGE_KEY);
+    if (!rawText) return {};
+    const parsed: unknown = JSON.parse(rawText);
+    if (!parsed || typeof parsed !== "object") return {};
+    const recents: RecentSearches = {};
+    for (const [profileId, entry] of Object.entries(parsed as Record<string, unknown>)) {
+      if (!Array.isArray(entry)) continue;
+      const queries = entry.filter((query): query is string => typeof query === "string" && query !== "").slice(0, MAX_RECENT_SEARCHES);
+      if (queries.length > 0) recents[profileId] = queries;
+    }
+    return recents;
+  } catch {
+    return {};
+  }
+}
+
+export function saveRecentSearches(storage: KeyValueStorage, recents: RecentSearches): void {
+  try {
+    storage.setItem(RECENT_SEARCHES_STORAGE_KEY, JSON.stringify(recents));
+  } catch {
+    /* storage full or unavailable: recents are simply not remembered */
+  }
+}
+
+/** Returns `recents` with `query` moved to the front of `profileId`'s list (case-insensitive dedupe), capped. */
+export function withRecentSearch(recents: RecentSearches, profileId: string, query: string): RecentSearches {
+  const trimmed = query.trim();
+  if (trimmed === "") return recents;
+  const lowerTrimmed = trimmed.toLowerCase();
+  const existing = recents[profileId] ?? [];
+  const deduped = existing.filter((entry) => entry.toLowerCase() !== lowerTrimmed);
+  return { ...recents, [profileId]: [trimmed, ...deduped].slice(0, MAX_RECENT_SEARCHES) };
+}
+
+export function withoutRecentSearches(recents: RecentSearches, profileId: string): RecentSearches {
+  const next = { ...recents };
+  delete next[profileId];
+  return next;
+}
+
+export const recentSearches = signal<RecentSearches>(loadRecentSearches(storage));
+
+export function recentSearchesFor(profileId: string): string[] {
+  return recentSearches.value[profileId] ?? [];
+}
+
+function recordRecentSearch(profileId: string, query: string): void {
+  recentSearches.value = withRecentSearch(recentSearches.peek(), profileId, query);
+  saveRecentSearches(storage, recentSearches.peek());
+}
+
+export function clearRecentSearches(profileId: string): void {
+  recentSearches.value = withoutRecentSearches(recentSearches.peek(), profileId);
+  saveRecentSearches(storage, recentSearches.peek());
+}
+
 // ---------- running the search ----------
 
 export const SEARCH_DEBOUNCE_MS = 120;
 /** While the server builds the index, the same query is asked again at this interval (waiting for a build the user started). */
 export const SEARCH_BUILD_POLL_MS = 1000;
+/**
+ * A query is only added to recent searches after it has been the live query for this long with no further typing
+ * (separate from SEARCH_DEBOUNCE_MS, which is kept short so results stay snappy); otherwise every paused keystroke
+ * while typing (e.g. "i", "in", "ins") would be saved.
+ */
+export const RECENT_SEARCH_DEBOUNCE_MS = 3000;
 
 export interface SearchView {
   profileId: string;
@@ -124,12 +195,14 @@ export const searchView = signal<SearchView | null>(null);
 
 let debounceTimer: ReturnType<typeof setTimeout> | undefined;
 let pollTimer: ReturnType<typeof setTimeout> | undefined;
+let recentDebounceTimer: ReturnType<typeof setTimeout> | undefined;
 let inflight: AbortController | undefined;
 let lastRequest: { profileId: string; query: string; database: string | undefined; scope: IndexScope | undefined } | undefined;
 
 function cancelPending(): void {
   clearTimeout(debounceTimer);
   clearTimeout(pollTimer);
+  clearTimeout(recentDebounceTimer);
   inflight?.abort();
   inflight = undefined;
 }
@@ -175,6 +248,7 @@ export function scheduleSearch(
   }
   lastRequest = { profileId, query, database, scope };
   debounceTimer = setTimeout(() => { void execute(profileId, query, database, scope); }, delayMs);
+  recentDebounceTimer = setTimeout(() => { recordRecentSearch(profileId, query); }, RECENT_SEARCH_DEBOUNCE_MS);
 }
 
 /** Asks the same query again (after an explicit Refresh the index may be building). */

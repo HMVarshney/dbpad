@@ -235,7 +235,7 @@ func (index *nameIndex) viewOf(wanted []string) scopedView {
 
 // searchCandidate is a match kept while selecting the best results.
 type searchCandidate struct {
-	rank     int8 // 0 exact, 1 prefix, 2 substring
+	rank     int8 // 0 exact, 1 prefix, 2 substring, 3 fuzzy (all words present, in order)
 	slice    *indexSlice
 	position int32
 }
@@ -278,9 +278,18 @@ func (candidates *worstFirstHeap) Pop() any {
 	return last
 }
 
+// rankFuzzy is given to a name that contains every word of a multi-word query
+// as a substring, in the order given but not necessarily adjoining (e.g. the
+// query "insta campaign_details" reaches "instamart_ad_campaign_details"). It
+// always ranks below exact, prefix and single-token substring matches.
+const rankFuzzy int8 = 3
+
 // searchSlices runs a request against slices: case-insensitive substring on
-// the name; "database.name" also constrains the database (substring). Global
-// entries (database "") only match unscoped searches.
+// the name; "database.name" also constrains the database (substring). A name
+// part with more than one word (split on whitespace) instead matches
+// fuzzily: every word must appear somewhere in the name, in that order but
+// not necessarily adjoining, so typing a shorthand still finds it. Global entries
+// (database "") only match unscoped searches.
 func searchSlices(slices []*indexSlice, request SearchRequest) SearchResult {
 	limit := request.Limit
 	if limit <= 0 {
@@ -291,6 +300,8 @@ func searchSlices(slices []*indexSlice, request SearchRequest) SearchResult {
 		databasePart, namePart = request.Query[:dotIndex], request.Query[dotIndex+1:]
 	}
 	lowerDatabasePart, lowerName := strings.ToLower(databasePart), strings.ToLower(namePart)
+	nameWords := strings.Fields(lowerName)
+	fuzzy := len(nameWords) > 1
 	var kindMask uint32
 	for _, kind := range request.Kinds {
 		kindMask |= 1 << kindOrdinals[kind]
@@ -312,16 +323,24 @@ func searchSlices(slices []*indexSlice, request SearchRequest) SearchResult {
 			if kindMask != 0 && kindMask&(1<<slice.kinds[position]) == 0 {
 				continue
 			}
-			matchAt := strings.Index(lower, lowerName)
-			if matchAt < 0 {
-				continue
-			}
-			rank := int8(2)
-			switch {
-			case len(lower) == len(lowerName):
-				rank = 0
-			case matchAt == 0:
-				rank = 1
+			var rank int8
+			if fuzzy {
+				if !allWordsPresent(lower, nameWords) {
+					continue
+				}
+				rank = rankFuzzy
+			} else {
+				matchAt := strings.Index(lower, lowerName)
+				if matchAt < 0 {
+					continue
+				}
+				rank = 2
+				switch {
+				case len(lower) == len(lowerName):
+					rank = 0
+				case matchAt == 0:
+					rank = 1
+				}
 			}
 			candidate := searchCandidate{rank: rank, slice: slice, position: int32(position)}
 			if len(kept) > limit {
@@ -348,6 +367,21 @@ func searchSlices(slices []*indexSlice, request SearchRequest) SearchResult {
 		})
 	}
 	return result
+}
+
+// allWordsPresent reports whether every word occurs in name (case folding
+// already done by the caller) in the order given, though not necessarily
+// adjoining: each word is looked for only after where the previous one ended.
+func allWordsPresent(name string, words []string) bool {
+	cursor := 0
+	for _, word := range words {
+		at := strings.Index(name[cursor:], word)
+		if at < 0 {
+			return false
+		}
+		cursor += at + len(word)
+	}
+	return true
 }
 
 func sortBestFirst(candidates []searchCandidate) []searchCandidate {
