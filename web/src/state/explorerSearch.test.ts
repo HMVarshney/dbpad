@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  loadPersistedSearches, savePersistedSearches, SEARCH_STORAGE_KEY, withoutSearch, withSearchPatch,
+  loadPersistedSearches, loadRecentSearches, MAX_RECENT_SEARCHES, RECENT_SEARCHES_STORAGE_KEY, savePersistedSearches,
+  saveRecentSearches, SEARCH_STORAGE_KEY, withoutRecentSearches, withoutSearch, withRecentSearch, withSearchPatch,
   type KeyValueStorage,
 } from "./explorerSearch";
 
@@ -40,5 +41,42 @@ describe("search persistence", () => {
     expect(loadPersistedSearches(memoryStorage({ [SEARCH_STORAGE_KEY]: "{nope" }))).toEqual({});
     expect(loadPersistedSearches(memoryStorage({ [SEARCH_STORAGE_KEY]: '{"a":5,"b":{"query":7},"c":{"query":"ok"}}' })))
       .toEqual({ c: { query: "ok" } });
+  });
+});
+
+describe("recent searches", () => {
+  it("round-trips a connection's recent queries (survives a restart)", () => {
+    const storage = memoryStorage();
+    const recents = withRecentSearch({}, "ch-1", "campaign details");
+    saveRecentSearches(storage, recents);
+    expect(loadRecentSearches(storage)).toEqual({ "ch-1": ["campaign details"] });
+  });
+
+  it("moves a repeated query to the front instead of duplicating it, case-insensitively", () => {
+    let recents = withRecentSearch({}, "ch-1", "orders");
+    recents = withRecentSearch(recents, "ch-1", "events");
+    recents = withRecentSearch(recents, "ch-1", "ORDERS");
+    expect(recents["ch-1"]).toEqual(["ORDERS", "events"]);
+  });
+
+  it("caps the list per connection and drops blank queries", () => {
+    let recents: ReturnType<typeof withRecentSearch> = {};
+    for (let queryNumber = 0; queryNumber < MAX_RECENT_SEARCHES + 3; queryNumber++) {
+      recents = withRecentSearch(recents, "ch-1", `q${queryNumber}`);
+    }
+    expect(recents["ch-1"]).toHaveLength(MAX_RECENT_SEARCHES);
+    expect(recents["ch-1"][0]).toBe(`q${MAX_RECENT_SEARCHES + 2}`);
+    expect(withRecentSearch({}, "ch-1", "   ")).toEqual({});
+  });
+
+  it("does not touch other connections when one is cleared", () => {
+    const recents = withRecentSearch(withRecentSearch({}, "a", "one"), "b", "two");
+    expect(withoutRecentSearches(recents, "a")).toEqual({ b: ["two"] });
+  });
+
+  it("ignores corrupt storage", () => {
+    expect(loadRecentSearches(memoryStorage({ [RECENT_SEARCHES_STORAGE_KEY]: "{nope" }))).toEqual({});
+    expect(loadRecentSearches(memoryStorage({ [RECENT_SEARCHES_STORAGE_KEY]: '{"a":5,"b":["ok",7],"c":[]}' })))
+      .toEqual({ b: ["ok"] });
   });
 });

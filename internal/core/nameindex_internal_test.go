@@ -78,6 +78,22 @@ func TestSearchLatencyOnSyntheticIndex(t *testing.T) {
 	}
 }
 
+// TestFuzzyMultiWordSearch reproduces the reported case: a shorthand word,
+// then the rest of the name, with an unrelated word of the name in between.
+func TestFuzzyMultiWordSearch(t *testing.T) {
+	index := newNameIndex()
+	index.publish(index.buildSlice("shop", time.Now(), []IndexEntry{
+		{Database: "shop", Kind: ObjectTable, Name: "instamart_ad_campaign_details"},
+		{Database: "shop", Kind: ObjectTable, Name: "campaign_instant_details"}, // words present but out of order
+		{Database: "shop", Kind: ObjectTable, Name: "orders"},
+	}))
+	slices := index.allSlicesForTest()
+	result := searchSlices(slices, SearchRequest{Query: "insta campaign_details"})
+	if len(result.Results) != 1 || result.Results[0].Name != "instamart_ad_campaign_details" {
+		t.Errorf("fuzzy shorthand: %+v", result.Results)
+	}
+}
+
 // allSlicesForTest returns every published slice (the latency test searches all of them).
 func (index *nameIndex) allSlicesForTest() []*indexSlice {
 	index.mutex.RLock()

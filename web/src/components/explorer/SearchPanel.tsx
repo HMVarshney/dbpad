@@ -12,7 +12,8 @@ import { RedisKeyBadge } from "./RedisKeyBadge";
 import { formatTtlCompact } from "../redis/redisValues";
 import { indexScopeKey, visibleDatabases } from "./databaseSelection";
 import {
-  scheduleSearch, searchDatabaseFor, searchQueryFor, searchView, setSearchDatabase, setSearchQuery,
+  clearRecentSearches, recentSearchesFor, scheduleSearch, searchDatabaseFor, searchQueryFor, searchView,
+  setSearchDatabase, setSearchQuery,
 } from "../../state/explorerSearch";
 import type { Profile, SearchHit } from "../../types";
 import { showContextMenu } from "./ContextMenu";
@@ -246,6 +247,35 @@ function RedisSearchResults({ profile }: { profile: Profile }) {
   );
 }
 
+/** Recently run searches for a connection (cached in localStorage), shown while the search box is empty. */
+function RecentSearches({ profile }: { profile: Profile }) {
+  const recents = recentSearchesFor(profile.id);
+  if (recents.length === 0) return null;
+  return (
+    <div class="flex max-h-[45%] min-h-[72px] shrink-0 flex-col border-b border-line" data-testid="recent-searches">
+      <div class="flex shrink-0 items-center justify-between border-b border-line px-2 py-1 text-[11px] text-fg-muted">
+        <span>Recent searches</span>
+        <button
+          class="text-link hover:underline" data-testid="recent-searches-clear"
+          onClick={() => clearRecentSearches(profile.id)}
+        >Clear</button>
+      </div>
+      <div class="min-h-0 flex-1 overflow-auto py-1">
+        {recents.map((recentQuery) => (
+          <button
+            key={recentQuery} data-testid="recent-search-item"
+            class="flex w-full items-center gap-1.5 truncate px-2 py-1 text-left hover:bg-bg-3"
+            onClick={() => setSearchQuery(profile.id, recentQuery)}
+          >
+            <Search size={11} class="shrink-0 text-fg-muted" />
+            <span class="truncate">{recentQuery}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** Flat virtualized list of the current search's hits; selecting one reveals it in the tree without touching the query. */
 function ObjectSearchResults({ profile }: { profile: Profile }) {
   const view = searchView.value;
@@ -258,7 +288,7 @@ function ObjectSearchResults({ profile }: { profile: Profile }) {
     estimateSize: () => RESULT_ROW_HEIGHT,
     overscan: 10,
   });
-  if (query.trim() === "") return null;
+  if (query.trim() === "") return <RecentSearches profile={profile} />;
 
   const finished = view?.status === "done" && view.profileId === profile.id;
   return (

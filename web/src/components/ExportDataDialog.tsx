@@ -3,6 +3,7 @@ import { saveFileDialog, startDataExport, writeFile } from "../api";
 import { exportDataDialog, type ExportDataSource } from "../state/dumpDialogs";
 import { isJobRunning, JOB_RUNNING_MESSAGE, trackJob } from "../state/jobs";
 import { runtimeFor } from "../state/store";
+import { writeClipboardText } from "./gridSelection";
 import { EXPORT_FORMATS, extensionOf, serializeRows, type ExportFormat } from "./exportFormats";
 import { CheckboxRow, Field, INPUT_CLASS, PRIMARY_BUTTON_CLASS } from "./formControls";
 import { Modal } from "./Modal";
@@ -11,6 +12,7 @@ import { Modal } from "./Modal";
 export function ExportDataDialog({ source }: { source: ExportDataSource }) {
   const [format, setFormat] = useState<ExportFormat>(source.initialFormat ?? "csv");
   const [scope, setScope] = useState<"loaded" | "all">("loaded");
+  const [destination, setDestination] = useState<"file" | "clipboard">("file");
   const [nullAsBackslashN, setNullAsBackslashN] = useState(false);
   const [tableName, setTableName] = useState(source.tableName);
   const [busy, setBusy] = useState(false);
@@ -18,7 +20,27 @@ export function ExportDataDialog({ source }: { source: ExportDataSource }) {
   const [savedMessage, setSavedMessage] = useState("");
   const tabRuntime = runtimeFor(source.tabId);
 
+  const toClipboard = destination === "clipboard";
+  const chooseDestination = (next: "file" | "clipboard") => {
+    setDestination(next);
+    if (next === "clipboard") setScope("loaded"); // "All rows" is a server-side job that writes a file
+    setSavedMessage("");
+  };
+
+  const copyToClipboard = async () => {
+    setErrorMessage("");
+    setSavedMessage("");
+    try {
+      const text = serializeRows(source.columnNames, source.rows, { format, nullAsBackslashN, tableName, dialect: source.kind }).join("");
+      await writeClipboardText(text);
+      setSavedMessage(`Copied ${source.rows.length.toLocaleString()} rows (${text.length.toLocaleString()} characters) to the clipboard`);
+    } catch (copyError) {
+      setErrorMessage(copyError instanceof Error ? copyError.message : String(copyError));
+    }
+  };
+
   const start = async () => {
+    if (toClipboard) { await copyToClipboard(); return; }
     setErrorMessage("");
     setSavedMessage("");
     if (scope === "all" && isJobRunning()) { setErrorMessage(JOB_RUNNING_MESSAGE); return; }
@@ -58,6 +80,14 @@ export function ExportDataDialog({ source }: { source: ExportDataSource }) {
   return (
     <Modal title="Export data" onClose={() => { exportDataDialog.value = null; }}>
       <div class="flex flex-col gap-3" data-testid="export-data-dialog">
+        <div class="flex gap-1" role="tablist" data-testid="export-destination">
+          {(["file", "clipboard"] as const).map((entry) => (
+            <button key={entry} role="tab" aria-selected={destination === entry} data-testid={`export-destination-${entry}`}
+              class={destination === entry ? "btn-primary" : "btn-secondary"} onClick={() => chooseDestination(entry)}>
+              {entry === "file" ? "Save to file" : "Copy result"}
+            </button>
+          ))}
+        </div>
         <Field label="Format">
           <select class={INPUT_CLASS} data-testid="export-data-format" value={format} onChange={(changeEvent) => setFormat(changeEvent.currentTarget.value as ExportFormat)}>
             {EXPORT_FORMATS.map((entry) => <option key={entry.format} value={entry.format}>{entry.label}</option>)}
@@ -68,11 +98,12 @@ export function ExportDataDialog({ source }: { source: ExportDataSource }) {
             <input type="radio" name="export-scope" data-testid="export-scope-loaded" checked={scope === "loaded"} onChange={() => setScope("loaded")} />
             <span>Loaded rows <span class="text-fg-muted">({source.rows.length.toLocaleString()} in the grid{source.truncated ? ", row cap reached" : ""})</span></span>
           </label>
-          <label class={`flex items-start gap-2 ${source.allRowsAllowed ? "" : "opacity-50"}`}>
-            <input type="radio" name="export-scope" data-testid="export-scope-all" disabled={!source.allRowsAllowed} checked={scope === "all"} onChange={() => setScope("all")} />
+          <label class={`flex items-start gap-2 ${source.allRowsAllowed && !toClipboard ? "" : "opacity-50"}`}>
+            <input type="radio" name="export-scope" data-testid="export-scope-all" disabled={!source.allRowsAllowed || toClipboard} checked={scope === "all"} onChange={() => setScope("all")} />
             <span>
               All rows <span class="text-fg-muted">— runs the query again without the row cap, on this tab's session (the tab is busy meanwhile)</span>
               {!source.allRowsAllowed && <span class="block text-fg-muted">Only available for read statements.</span>}
+              {toClipboard && <span class="block text-fg-muted">Not available when copying to the clipboard.</span>}
             </span>
           </label>
         </div>
@@ -88,7 +119,7 @@ export function ExportDataDialog({ source }: { source: ExportDataSource }) {
         {savedMessage && <div class="text-success" data-testid="export-data-saved">{savedMessage}</div>}
         <div class="flex justify-end gap-2">
           <button class="btn-secondary" onClick={() => { exportDataDialog.value = null; }}>{savedMessage ? "Close" : "Cancel"}</button>
-          <button class={PRIMARY_BUTTON_CLASS} data-testid="export-data-start" disabled={busy} onClick={() => void start()}>Choose file and export…</button>
+          <button class={PRIMARY_BUTTON_CLASS} data-testid="export-data-start" disabled={busy} onClick={() => void start()}>{toClipboard ? "Copy to clipboard" : "Choose file and export…"}</button>
         </div>
       </div>
     </Modal>

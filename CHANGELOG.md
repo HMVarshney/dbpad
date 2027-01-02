@@ -4,6 +4,12 @@ What changed for people who use dbpad, newest version first. Add a line under "U
 
 ## Unreleased
 
+### Added
+
+- Table/object search now matches multi-word queries fuzzily: each word just has to appear in the name, in order, so a shorthand like "insta campaign details" still finds `instamart_ad_campaign_details`.
+- Recent searches per connection, shown when the search box is empty; saved once you pause typing for a few seconds, capped at 3.
+- Export data has a "Copy result" tab that puts the loaded rows on the clipboard in the chosen format (CSV, TSV, JSON, SQL, Markdown ...) instead of saving a file.
+
 ## 1.4.0 - 2027-01-02
 
 ### Added
